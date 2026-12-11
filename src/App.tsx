@@ -34,6 +34,7 @@ import {
   FolderOpen,
   AlertCircle,
   ArrowUpRight,
+  RotateCcw,
 } from "lucide-react";
 import {
   db,
@@ -49,6 +50,7 @@ import {
   api,
   sync,
   emptyTrash,
+  purgeNote,
   startSync,
   subscribeSync,
   syncSnapshot,
@@ -377,6 +379,26 @@ export default function App() {
       await fn();
     } catch (e) {
       notify(e instanceof Error ? e.message : "操作失败");
+    }
+  }
+  async function purgeOne(id: string) {
+    if (
+      !(await confirmAction(
+        "彻底删除这篇笔记？删除后无法恢复，所有设备上都会一起删除。",
+      ))
+    )
+      return;
+    setPurging(true);
+    try {
+      const n = await purgeNote(id);
+      if (n) {
+        setSelected(null);
+        notify("已彻底删除这篇笔记");
+      } else notify("这篇笔记已不在回收站中，未删除");
+    } catch (e) {
+      notify("删除失败：" + (e instanceof Error ? e.message : String(e)));
+    } finally {
+      setPurging(false);
     }
   }
   async function pin() {
@@ -793,26 +815,44 @@ export default function App() {
                     <Download size={16} />
                     导出当前草稿 JSON
                   </button>
-                  <button
-                    disabled={!editable}
-                    className="danger"
-                    onClick={async () => {
-                      if (
-                        await confirmAction(
-                          note.deleted_at
-                            ? "恢复这篇笔记？"
-                            : "将笔记移入回收站？",
-                        )
-                      )
-                        void action(() =>
-                          editRecord(note.id, {}, !note.deleted_at),
-                        );
-                      setMenu(false);
-                    }}
-                  >
-                    <Trash2 size={16} />
-                    {note.deleted_at ? "恢复笔记" : "移入回收站"}
-                  </button>
+                  {note.deleted_at ? (
+                    <>
+                      <button
+                        disabled={!editable}
+                        onClick={() => {
+                          setMenu(false);
+                          void action(() => editRecord(note.id, {}, false));
+                        }}
+                      >
+                        <RotateCcw size={16} />
+                        恢复笔记
+                      </button>
+                      <button
+                        disabled={!editable || purging}
+                        className="danger"
+                        onClick={() => {
+                          setMenu(false);
+                          void purgeOne(note.id);
+                        }}
+                      >
+                        <Trash2 size={16} />
+                        彻底删除
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      disabled={!editable}
+                      className="danger"
+                      onClick={async () => {
+                        if (await confirmAction("将笔记移入回收站？"))
+                          void action(() => editRecord(note.id, {}, true));
+                        setMenu(false);
+                      }}
+                    >
+                      <Trash2 size={16} />
+                      移入回收站
+                    </button>
+                  )}
                 </div>
               )}
             </header>
@@ -827,6 +867,13 @@ export default function App() {
                   }
                 >
                   恢复笔记
+                </button>
+                <button
+                  className="danger"
+                  disabled={!editable || purging}
+                  onClick={() => void purgeOne(note.id)}
+                >
+                  彻底删除
                 </button>
               </div>
             ) : null}
