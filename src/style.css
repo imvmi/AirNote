@@ -173,31 +173,47 @@ button.primary:hover {
   grid-template-columns: var(--nav-w) var(--list-w) minmax(0, 1fr);
   overflow: hidden;
 }
-/* 收起导航栏 / 专注模式（仅桌面端，窄屏下侧边栏本来就是抽屉） */
-.nav-close {
+/* 收起左侧两栏（仅桌面端，窄屏下侧边栏本来就是抽屉）。
+   每栏标题右侧是「收起」按钮，收起后「展开」按钮出现在右边一栏标题的最左侧。 */
+.panel-close {
   margin-left: auto;
   flex-shrink: 0;
 }
-.nav-open {
+.list-heading .icon + .panel-close {
+  margin-left: -6px;
+}
+.panel-open {
   display: none;
+  flex-shrink: 0;
+}
+.workspace-empty-bar {
+  position: absolute;
+  top: 19px;
+  left: 20px;
 }
 @media (min-width: 801px) {
   .app.nav-collapsed {
     grid-template-columns: var(--list-w) minmax(0, 1fr);
   }
-  .app.nav-collapsed .sidebar {
-    display: none;
+  .app.list-collapsed {
+    grid-template-columns: var(--nav-w) minmax(0, 1fr);
   }
-  .app.nav-collapsed .nav-open {
-    display: inline-flex;
-    margin-left: -8px;
-  }
-  .app.focus-mode {
+  .app.nav-collapsed.list-collapsed {
     grid-template-columns: minmax(0, 1fr);
   }
-  .app.focus-mode .sidebar,
-  .app.focus-mode .note-list {
+  .app.nav-collapsed .sidebar,
+  .app.list-collapsed .note-list {
     display: none;
+  }
+  .app.nav-collapsed .nav-open,
+  .app.list-collapsed .workspace .panel-open {
+    display: inline-flex;
+  }
+  .app.nav-collapsed .nav-open {
+    margin-left: -8px;
+  }
+  .app.list-collapsed .note-topbar .panel-open {
+    margin-left: -12px;
   }
 }
 .sidebar {
