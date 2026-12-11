@@ -1,4 +1,5 @@
 import { ImeInput } from "./ImeInput";
+import { getThemePref, setThemePref, type ThemePref } from "./theme";
 import {
   useEffect,
   useRef,
@@ -130,19 +131,6 @@ function Login({
   }
   return (
     <div className="login-page">
-      <div className="login-art">
-        <NotebookPen size={42} />
-        <h1>
-          让想法，
-          <br />
-          有处安放。
-        </h1>
-        <div className="art-lines">
-          <span />
-          <span />
-          <span />
-        </div>
-      </div>
       <form className="login-form" onSubmit={submit}>
         {onClose && (
           <button
@@ -154,11 +142,13 @@ function Login({
             <X />
           </button>
         )}
-        <div className="brand">
-          <NotebookPen size={24} />
-          <strong>青笺</strong>
-        </div>
-        <h2>登录</h2>
+        <header className="login-head">
+          <span className="brand-mark">
+            <NotebookPen size={24} />
+          </span>
+          <h1>青笺</h1>
+          <p>让想法，有处安放</p>
+        </header>
         {!configured && (
           <div className="setup-notice" role="alert">
             <strong>尚未设置登录密码</strong>
@@ -190,7 +180,7 @@ function Login({
           </p>
         )}
         <button className="primary" disabled={busy || !configured}>
-          {busy ? "正在登录…" : "进入笔记"}
+          {busy ? "正在登录…" : "登录"}
         </button>
       </form>
     </div>
@@ -206,6 +196,7 @@ export default function App() {
     [selected, setSelected] = useState<string | null>(null),
     [sidebar, setSidebar] = useState(false),
     [settings, setSettings] = useState(false),
+    [theme, setTheme] = useState<ThemePref>(getThemePref),
     [history, setHistory] = useState<RecordItem[] | null>(null),
     [menu, setMenu] = useState(false),
     [saving, setSaving] = useState<"saving" | "saved" | "error">("saved"),
@@ -1146,6 +1137,34 @@ export default function App() {
                 <X />
               </button>
             </header>
+            <div className="settings-row">
+              <div>
+                <strong>外观</strong>
+                <p>跟随系统时随设备的深浅色自动切换</p>
+              </div>
+              <div className="segmented" role="radiogroup" aria-label="外观">
+                {(
+                  [
+                    ["system", "跟随系统"],
+                    ["light", "日间"],
+                    ["dark", "夜间"],
+                  ] as const
+                ).map(([value, label]) => (
+                  <button
+                    key={value}
+                    role="radio"
+                    aria-checked={theme === value}
+                    className={theme === value ? "active" : ""}
+                    onClick={() => {
+                      setThemePref(value);
+                      setTheme(value);
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
             <div className="settings-row">
               <div>
                 <strong>本机存储</strong>
