@@ -92,7 +92,7 @@ export async function editRecord(
   triggerSync();
 }
 let timer: ReturnType<typeof setTimeout>;
-export function triggerSync() {
+function triggerSync() {
   clearTimeout(timer);
   timer = setTimeout(() => window.dispatchEvent(new Event("note-sync")), 1200);
 }

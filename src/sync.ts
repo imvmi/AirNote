@@ -23,7 +23,7 @@ function status(phase: SyncState["phase"], message: string) {
   state = { ...state, phase, message };
   listeners.forEach((fn) => fn());
 }
-export class ApiError extends Error {
+class ApiError extends Error {
   constructor(
     public status: number,
     message: string,
