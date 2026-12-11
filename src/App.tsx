@@ -22,7 +22,6 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Menu,
-  ChevronLeft,
   RefreshCw,
   Cloud,
   CloudOff,
@@ -81,6 +80,7 @@ import { ConflictReview } from "./ConflictReview";
 import { exportNote } from "./export";
 import { useEditLock } from "./useEditLock";
 import { useSidebarSwipe } from "./useSidebarSwipe";
+import { useSwipeBack } from "./useSwipeBack";
 import { usePanelLayout, isNarrow } from "./usePanelLayout";
 import { ask, confirmAction } from "./dialog";
 const date = (s: string) =>
@@ -258,6 +258,15 @@ export default function App() {
   }, [query]);
   const editable = useEditLock(selected);
   useSidebarSwipe(sidebar, setSidebar);
+  useSwipeBack(!!selected && !sidebar, () => setSelected(null));
+  useEffect(() => {
+    if (!menu) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenu(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [menu]);
   const { navCollapsed, setNavCollapsed, listCollapsed, setListCollapsed } =
     usePanelLayout();
   const listOpener = (
@@ -871,13 +880,6 @@ export default function App() {
         {note ? (
           <>
             <header className="note-topbar">
-              <button
-                className="icon mobile-only"
-                aria-label="返回笔记列表"
-                onClick={() => setSelected(null)}
-              >
-                <ChevronLeft size={20} />
-              </button>
               {listOpener}
               <span className="collapsed-sync">{syncIndicator}</span>
               <div className="note-actions">
@@ -907,6 +909,16 @@ export default function App() {
                   <MoreHorizontal size={21} />
                 </button>
               </div>
+              {menu && (
+                // 透明遮罩：点菜单外任意位置（包括 iPhone 上不可点击的空白处）都能关闭菜单，
+                // 而且这一下不会误触到底下的正文或按钮。
+                <button
+                  className="menu-backdrop"
+                  aria-label="关闭菜单"
+                  tabIndex={-1}
+                  onClick={() => setMenu(false)}
+                />
+              )}
               {menu && (
                 <div className="dropdown">
                   <button onClick={() => void loadHistory()}>
