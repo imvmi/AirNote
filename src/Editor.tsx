@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   EditorContent,
   NodeViewWrapper,
@@ -29,11 +30,73 @@ import {
   Redo2,
   Strikethrough,
   Minus,
+  X,
 } from "lucide-react";
 import { imageBlob, importImage, saveBody } from "./db";
 import { ask } from "./dialog";
 import { ImeInput } from "./ImeInput";
 import type { LocalRecord, DocNode } from "./types";
+/**
+ * 全屏查看图片。挂到 body 上，避免被编辑器里的定位/滚动容器困住。
+ * 打开时（openLightbox）压入一条历史记录，iPhone 上的左滑返回、浏览器返回键都会关闭它；
+ * 点关闭按钮、点任意空白处或按 Esc 也会关闭。
+ */
+function Lightbox({
+  src,
+  alt,
+  onClose,
+}: {
+  src: string;
+  alt: string;
+  onClose: () => void;
+}) {
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    const onPop = () => close.current();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") dismiss();
+    };
+    window.addEventListener("popstate", onPop);
+    window.addEventListener("keydown", onKey);
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("popstate", onPop);
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = overflow;
+    };
+  }, []);
+  // 打开时压入了一条历史记录（见 openLightbox），关闭时退掉它，交给 popstate 收尾。
+  function dismiss() {
+    if (history.state?.lightbox) history.back();
+    else close.current();
+  }
+  return createPortal(
+    <div
+      className="lightbox"
+      role="dialog"
+      aria-modal="true"
+      aria-label="图片预览"
+      onClick={dismiss}
+    >
+      <button
+        className="lightbox-close"
+        aria-label="关闭图片预览"
+        onClick={(e) => {
+          e.stopPropagation();
+          dismiss();
+        }}
+      >
+        <X size={20} />
+        关闭
+      </button>
+      <img src={src} alt={alt} />
+      <p className="lightbox-hint">轻点任意处或左滑返回</p>
+    </div>,
+    document.body,
+  );
+}
 function ImageView({
   node,
   updateAttributes,
@@ -44,6 +107,10 @@ function ImageView({
     [error, setError] = useState(""),
     [retry, setRetry] = useState(0),
     [expanded, setExpanded] = useState(false);
+  function openLightbox() {
+    history.pushState({ lightbox: true }, "");
+    setExpanded(true);
+  }
   useEffect(() => {
     let active = true;
     let url = "";
@@ -71,16 +138,7 @@ function ImageView({
           decoding="async"
           alt={node.attrs.alt || "笔记图片"}
           style={{ width: node.attrs.width || 640 }}
-          onDoubleClick={() => {
-            const w = window.open("", "_blank");
-            if (w) {
-              w.opener = null;
-              const img = w.document.createElement("img");
-              img.src = src;
-              img.style.maxWidth = "100%";
-              w.document.body.append(img);
-            }
-          }}
+          onDoubleClick={openLightbox}
         />
       ) : (
         <div className="image-placeholder">
@@ -90,22 +148,16 @@ function ImageView({
           )}
         </div>
       )}
-      {expanded && (
-        <div
-          className="lightbox"
-          role="dialog"
-          aria-label="图片预览"
-          onClick={() => setExpanded(false)}
-        >
-          <button aria-label="关闭图片预览" onClick={() => setExpanded(false)}>
-            关闭
-          </button>
-          <img src={src} alt={node.attrs.alt || "图片预览"} />
-        </div>
+      {expanded && src && (
+        <Lightbox
+          src={src}
+          alt={node.attrs.alt || "图片预览"}
+          onClose={() => setExpanded(false)}
+        />
       )}
       {selected && editor.isEditable && (
         <div className="image-controls">
-          <button onClick={() => setExpanded(true)}>查看大图</button>
+          <button onClick={openLightbox}>查看大图</button>
           <label>
             宽度{" "}
             <input
