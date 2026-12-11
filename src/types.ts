@@ -15,6 +15,8 @@ export interface NoteData {
   favorite?: boolean;
   plain?: string;
   conflictOf?: string;
+  /** 服务器上已彻底删除的墓碑，仅出现在变更日志里。 */
+  purged?: boolean;
 }
 export interface RecordItem {
   id: string;

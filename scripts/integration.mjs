@@ -189,6 +189,101 @@ check(
     changes.d.cursor > 0,
   "change log includes deletion and monotonic cursor",
 );
+// 清空回收站：彻底删除正文、历史和独占图片，只留无内容墓碑
+const trashId = crypto.randomUUID(),
+  trashImage = crypto.randomUUID(),
+  sharedImage = crypto.randomUUID();
+for (const img of [trashImage, sharedImage])
+  await fetch(base + "/api/assets/" + img, {
+    method: "PUT",
+    headers: { Origin: base, Cookie: cookie, "Content-Type": "image/png" },
+    body: png,
+  });
+const imageNode = (assetId) => ({ type: "image", attrs: { assetId } });
+const keeperId = crypto.randomUUID();
+await call("/mutate", "POST", {
+  id: keeperId,
+  kind: "note",
+  baseVersion: 0,
+  mutationId: crypto.randomUUID(),
+  data: {
+    title: "保留",
+    body: { type: "doc", content: [imageNode(sharedImage)] },
+  },
+});
+const secret = "回收站机密内容";
+await call("/mutate", "POST", {
+  id: trashId,
+  kind: "note",
+  baseVersion: 0,
+  mutationId: crypto.randomUUID(),
+  data: {
+    title: secret,
+    body: {
+      type: "doc",
+      content: [imageNode(trashImage), imageNode(sharedImage)],
+    },
+  },
+});
+const trashed = await call("/mutate", "POST", {
+  id: trashId,
+  kind: "note",
+  baseVersion: 1,
+  mutationId: crypto.randomUUID(),
+  deleted: true,
+  data: {
+    title: secret,
+    body: {
+      type: "doc",
+      content: [imageNode(trashImage), imageNode(sharedImage)],
+    },
+  },
+});
+check(trashed.r.status === 200, "note moved to trash");
+const purge = await call("/purge", "POST", { ids: [trashId, id, keeperId] });
+check(
+  purge.r.status === 200 &&
+    purge.d.purged.length === 1 &&
+    purge.d.purged[0] === trashId,
+  "purge removes only notes that are in the trash",
+);
+check(
+  purge.d.removedAssets.length === 1 && purge.d.removedAssets[0] === trashImage,
+  "purge deletes images no other note uses",
+);
+const goneImage = await fetch(base + "/api/assets/" + trashImage, {
+  headers: { Cookie: cookie },
+});
+const keptImage = await fetch(base + "/api/assets/" + sharedImage, {
+  headers: { Cookie: cookie },
+});
+check(
+  goneImage.status === 404 && keptImage.status === 200,
+  "shared image survives purge",
+);
+check(
+  (await call("/history/" + trashId)).d.revisions.length === 0,
+  "purge removes history",
+);
+let feed = [],
+  since = 0;
+while (true) {
+  const page = await call("/changes?since=" + since);
+  feed.push(...page.d.changes);
+  since = page.d.cursor;
+  if (!page.d.more) break;
+}
+const rows = feed.filter((r) => r.id === trashId);
+check(
+  rows.length === 1 &&
+    rows[0].data.purged === true &&
+    !JSON.stringify(feed).includes(secret),
+  "change log keeps only a content-free tombstone",
+);
+check(
+  (await call("/purge", "POST", { ids: ["x"] })).r.status === 400,
+  "purge rejects invalid ids",
+);
 await call("/logout", "POST", {});
 check((await call("/me")).r.status === 401, "logout revokes server session");
 console.log(`Integration checks passed: ${count}`);

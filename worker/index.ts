@@ -253,6 +253,79 @@ async function route(req: Request, env: Env): Promise<Response> {
       409,
     );
   }
+  if (path === "/api/purge" && method === "POST") {
+    // 彻底删除回收站里的笔记：正文、历史版本、幂等记录、变更日志一并清掉，
+    // 只在变更日志里留一条不含内容的墓碑，让其他设备同步时删掉本机副本。
+    const d = await body(req, 64 * 1024);
+    if (
+      !Array.isArray(d.ids) ||
+      d.ids.length > 500 ||
+      !d.ids.every((x: unknown) => uuid(x))
+    )
+      return json({ error: "删除参数无效" }, 400);
+    const purged: string[] = [];
+    const candidates = new Set<string>();
+    for (const id of new Set<string>(d.ids)) {
+      const record = await env.DB.prepare(
+        "SELECT version,data FROM records WHERE id=? AND kind='note' AND deleted_at IS NOT NULL",
+      )
+        .bind(id)
+        .first<{ version: number; data: string }>();
+      if (!record) continue;
+      const revisions = await env.DB.prepare(
+        "SELECT data FROM revisions WHERE id=?",
+      )
+        .bind(id)
+        .all<{ data: string }>();
+      for (const row of [record, ...revisions.results])
+        for (const a of assetIds(JSON.parse(row.data).body)) candidates.add(a);
+      // 每条语句都以「仍是同一版本、仍在回收站」为前提，期间被恢复则整条跳过。
+      const still =
+        "EXISTS(SELECT 1 FROM records WHERE id=? AND version=? AND deleted_at IS NOT NULL)";
+      const now = new Date().toISOString();
+      await env.DB.batch([
+        env.DB.prepare(
+          `DELETE FROM mutations WHERE json_extract(result,'$.id')=? AND ${still}`,
+        ).bind(id, id, record.version),
+        env.DB.prepare(`DELETE FROM revisions WHERE id=? AND ${still}`).bind(
+          id,
+          id,
+          record.version,
+        ),
+        env.DB.prepare(`DELETE FROM changes WHERE id=? AND ${still}`).bind(
+          id,
+          id,
+          record.version,
+        ),
+        env.DB.prepare(
+          `INSERT INTO changes(id,kind,data,version,updated_at,deleted_at) SELECT id,'note','{"title":"","purged":true}',version+1,?,? FROM records WHERE id=? AND version=? AND deleted_at IS NOT NULL`,
+        ).bind(now, now, id, record.version),
+        env.DB.prepare(
+          "DELETE FROM records WHERE id=? AND version=? AND deleted_at IS NOT NULL",
+        ).bind(id, record.version),
+      ]);
+      if (
+        !(await env.DB.prepare("SELECT 1 FROM records WHERE id=?")
+          .bind(id)
+          .first())
+      )
+        purged.push(id);
+    }
+    // 图片只有在任何笔记和历史版本都不再引用时才删除。
+    const removedAssets: string[] = [];
+    for (const a of candidates) {
+      const used = await env.DB.prepare(
+        "SELECT 1 FROM records WHERE instr(data,?)>0 UNION ALL SELECT 1 FROM revisions WHERE instr(data,?)>0 LIMIT 1",
+      )
+        .bind(a, a)
+        .first();
+      if (used) continue;
+      await env.IMAGES.delete(a);
+      await env.DB.prepare("DELETE FROM assets WHERE id=?").bind(a).run();
+      removedAssets.push(a);
+    }
+    return json({ purged, removedAssets });
+  }
   if (path.startsWith("/api/history/") && method === "GET") {
     const id = path.split("/").at(-1);
     if (!uuid(id)) return json({ error: "ID 无效" }, 400);

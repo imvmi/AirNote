@@ -45,7 +45,14 @@ import {
   setMeta,
   imageBlob,
 } from "./db";
-import { api, sync, startSync, subscribeSync, syncSnapshot } from "./sync";
+import {
+  api,
+  sync,
+  emptyTrash,
+  startSync,
+  subscribeSync,
+  syncSnapshot,
+} from "./sync";
 import {
   assetIds,
   textOf,
@@ -192,6 +199,7 @@ export default function App() {
     [update, setUpdate] = useState<ServiceWorkerRegistration | null>(null);
   const [visibleCount, setVisibleCount] = useState(50);
   const [comparing, setComparing] = useState(false);
+  const [purging, setPurging] = useState(false);
   useEffect(() => setVisibleCount(50), [filter, query]);
   const editable = useEditLock(selected);
   const status = useSyncExternalStore(subscribeSync, syncSnapshot);
@@ -247,6 +255,7 @@ export default function App() {
   const cachedAssets =
     useLiveQuery(() => db.assets.toCollection().primaryKeys(), []) || [];
   const active = notes.filter((r) => !r.deleted_at);
+  const trashCount = notes.length - active.length;
   const note = notes.find((r) => r.id === selected);
   const saveMessage =
     saving === "saving"
@@ -550,7 +559,7 @@ export default function App() {
             onClick={() => chooseFilter("trash")}
           >
             <Trash2 size={17} />
-            回收站<span>{notes.filter((n) => n.deleted_at).length || ""}</span>
+            回收站<span>{trashCount || ""}</span>
           </button>
           <button className="nav-item" onClick={() => setSettings(true)}>
             <Settings size={17} />
@@ -602,6 +611,37 @@ export default function App() {
           <span>{filtered.length} 篇笔记</span>
           <span>最近修改</span>
         </div>
+        {filter === "trash" && (
+          <div className="trash-notice">
+            <p>回收站中的笔记不会自动删除，清空后无法恢复。</p>
+            <button
+              disabled={!trashCount || purging}
+              onClick={async () => {
+                if (
+                  !(await confirmAction(
+                    `彻底删除回收站中的 ${trashCount} 篇笔记？删除后无法恢复，所有设备上都会一起删除。`,
+                  ))
+                )
+                  return;
+                setPurging(true);
+                try {
+                  const n = await emptyTrash();
+                  setSelected(null);
+                  notify(`已彻底删除 ${n} 篇笔记`);
+                } catch (e) {
+                  notify(
+                    "清空失败：" + (e instanceof Error ? e.message : String(e)),
+                  );
+                } finally {
+                  setPurging(false);
+                }
+              }}
+            >
+              <Trash2 size={14} />
+              {purging ? "正在清空…" : "清空回收站"}
+            </button>
+          </div>
+        )}
         <div className="cards">
           {filtered.slice(0, visibleCount).map((n) => (
             <button

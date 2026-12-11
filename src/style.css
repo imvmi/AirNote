@@ -911,6 +911,35 @@ button.primary:hover {
   color: var(--text-4);
   letter-spacing: 1px;
 }
+.trash-notice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 10px 10px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: var(--warn-bg);
+  color: var(--warn-text);
+  font-size: 12px;
+}
+.trash-notice p {
+  margin: 0;
+  flex: 1;
+  line-height: 1.5;
+}
+.trash-notice button {
+  flex-shrink: 0;
+  gap: 5px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  border: 1px solid currentColor;
+  font-size: 12px;
+  font-weight: 600;
+}
+.trash-notice button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
 .trash-banner {
   display: flex;
   align-items: center;

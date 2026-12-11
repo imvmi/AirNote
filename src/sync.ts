@@ -121,6 +121,11 @@ export async function sync() {
         await db.transaction("rw", db.records, db.meta, async () => {
           for (const remote of result.changes as RecordItem[]) {
             const local = await db.records.get(remote.id);
+            if (remote.data.purged) {
+              // 别处已彻底删除。本机有未同步的修改则保留，推送时会转成冲突副本。
+              if (local && !local.dirty) await db.records.delete(remote.id);
+              continue;
+            }
             if (!local || (!local.dirty && remote.version > local.version))
               await db.records.put({ ...remote, dirty: false });
           }
@@ -152,6 +157,48 @@ export async function sync() {
     running = undefined;
   });
   return running;
+}
+/** 彻底删除回收站里的笔记，并清理这些笔记独占的本机图片缓存。返回删除篇数。 */
+export async function emptyTrash(): Promise<number> {
+  if (!navigator.onLine) throw Error("清空回收站需要联网");
+  await sync();
+  const trashed = (await db.records.toArray()).filter(
+    (r) => r.kind === "note" && r.deleted_at,
+  );
+  if (trashed.some((r) => r.dirty)) throw Error("还有未同步的修改，请稍后重试");
+  let count = 0;
+  const removedAssets = new Set<string>(),
+    dropped = new Set<string>();
+  for (let i = 0; i < trashed.length; i += 100) {
+    const batch = trashed.slice(i, i + 100);
+    const result = await api("/purge", {
+      method: "POST",
+      body: JSON.stringify({ ids: batch.map((r) => r.id) }),
+    });
+    (result.removedAssets as string[]).forEach((a) => removedAssets.add(a));
+    await db.transaction("rw", db.records, async () => {
+      for (const id of result.purged as string[]) {
+        const r = await db.records.get(id);
+        if (r && r.deleted_at && !r.dirty) {
+          assetIds(r.data.body).forEach((a) => dropped.add(a));
+          await db.records.delete(id);
+          count++;
+        }
+      }
+    });
+  }
+  await db.transaction("rw", db.records, db.assets, async () => {
+    const used = new Set(
+      (await db.records.toArray()).flatMap((r) => assetIds(r.data.body)),
+    );
+    for (const a of await db.assets.toArray()) {
+      if (dropped.has(a.id) && !used.has(a.id)) await db.assets.delete(a.id);
+      // 服务器删掉了、本机仍有笔记在用的图片，下次同步重新上传。
+      else if (removedAssets.has(a.id) && a.uploaded)
+        await db.assets.update(a.id, { uploaded: false });
+    }
+  });
+  return count;
 }
 export async function preserveConflict(id: string, remote: RecordItem | null) {
   await db.transaction("rw", db.records, async () => {
