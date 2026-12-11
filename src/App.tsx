@@ -5,6 +5,7 @@ import {
   useMemo,
   useState,
   useSyncExternalStore,
+  Fragment,
   type FormEvent,
 } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
@@ -36,6 +37,7 @@ import {
   AlertCircle,
   ArrowUpRight,
   RotateCcw,
+  Image as ImageIcon,
 } from "lucide-react";
 import {
   db,
@@ -74,6 +76,22 @@ import { usePanelLayout, isNarrow } from "./usePanelLayout";
 import { ask, confirmAction } from "./dialog";
 const date = (s: string) =>
   new Date(s).toLocaleDateString("zh-CN", { month: "short", day: "numeric" });
+const listDate = (s: string) => {
+  const d = new Date(s);
+  return d.getMonth() + 1 + "/" + d.getDate();
+};
+/** 列表分组标题：今年只写月份，往年带上年份。 */
+const month = (s: string) => {
+  if (!s) return "";
+  const d = new Date(s);
+  return (
+    (d.getFullYear() === new Date().getFullYear()
+      ? ""
+      : d.getFullYear() + "年") +
+    (d.getMonth() + 1) +
+    "月"
+  );
+};
 function Login({
   onSuccess,
   onClose,
@@ -493,7 +511,7 @@ export default function App() {
             onClick={() => chooseFilter("all")}
           >
             <FileText size={18} />
-            所有笔记<span>{active.length}</span>
+            所有笔记<span className="count">{active.length}</span>
           </button>
           <button
             className={filter === "favorite" ? "nav-item active" : "nav-item"}
@@ -501,7 +519,9 @@ export default function App() {
           >
             <Star size={18} />
             收藏
-            <span>{active.filter((n) => n.data.favorite).length || ""}</span>
+            <span className="count">
+              {active.filter((n) => n.data.favorite).length || ""}
+            </span>
           </button>
         </nav>
         <div className="section-label">
@@ -520,7 +540,7 @@ export default function App() {
           >
             <BookOpen size={17} />
             默认
-            <span>
+            <span className="count">
               {active.filter(
                 (n) => !n.data.notebookId || n.data.notebookId === "inbox",
               ).length || ""}
@@ -536,7 +556,7 @@ export default function App() {
               >
                 <BookOpen size={17} />
                 <span className="category-name">{b.data.title}</span>
-                <span>
+                <span className="count">
                   {active.filter((n) => n.data.notebookId === b.id).length ||
                     ""}
                 </span>
@@ -585,7 +605,7 @@ export default function App() {
             onClick={() => chooseFilter("trash")}
           >
             <Trash2 size={17} />
-            回收站<span>{trashCount || ""}</span>
+            回收站<span className="count">{trashCount || ""}</span>
           </button>
           <button className="nav-item" onClick={() => setSettings(true)}>
             <Settings size={17} />
@@ -674,33 +694,42 @@ export default function App() {
           </div>
         )}
         <div className="cards">
-          {filtered.slice(0, visibleCount).map((n) => (
-            <button
-              className={"note-card " + (selected === n.id ? "selected" : "")}
-              key={n.id}
-              onClick={() => setSelected(n.id)}
-            >
-              <div className="card-title">
-                <strong>{n.data.title || "未命名笔记"}</strong>
-                {n.data.favorite && <Star size={13} fill="currentColor" />}
-              </div>
-              <p>{textOf(n.data.body).trim() || "无内容"}</p>
-              <div className="card-meta">
-                <time>{date(n.updated_at)}</time>
-                {n.data.conflictOf ? (
-                  <span className="conflict-label">冲突副本</span>
-                ) : needsSync(n) ? (
-                  <span className={n.error ? "error-text" : "pending"}>
-                    {n.error ? "同步失败" : "待同步"}
-                  </span>
-                ) : (
-                  <span>
-                    {assetIds(n.data.body).length > 0 ? "含图片" : ""}
-                  </span>
-                )}
-              </div>
-            </button>
-          ))}
+          {filtered.slice(0, visibleCount).map((n, i, shown) => {
+            const m = query ? "" : month(n.updated_at),
+              header = m && m !== month(shown[i - 1]?.updated_at ?? "");
+            return (
+              <Fragment key={n.id}>
+                {header && <div className="month-label">{m}</div>}
+                <button
+                  className={
+                    "note-row " + (selected === n.id ? "selected" : "")
+                  }
+                  onClick={() => setSelected(n.id)}
+                >
+                  <div className="row-title">
+                    <strong>{n.data.title || "未命名笔记"}</strong>
+                    {n.data.favorite && <Star size={12} fill="currentColor" />}
+                    {n.data.conflictOf ? (
+                      <span className="conflict-label">冲突副本</span>
+                    ) : needsSync(n) ? (
+                      <span className={n.error ? "error-text" : "pending"}>
+                        {n.error ? "同步失败" : "待同步"}
+                      </span>
+                    ) : (
+                      assetIds(n.data.body).length > 0 && (
+                        <ImageIcon size={12} aria-label="含图片" />
+                      )
+                    )}
+                    <time>{listDate(n.updated_at)}</time>
+                  </div>
+                  <p>
+                    {textOf(n.data.body).replace(/\s+/g, " ").trim() ||
+                      "无内容"}
+                  </p>
+                </button>
+              </Fragment>
+            );
+          })}
           {filtered.length > visibleCount && (
             <button
               className="load-more"
