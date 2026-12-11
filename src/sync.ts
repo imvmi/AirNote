@@ -19,6 +19,12 @@ export const subscribeSync = (fn: () => void) => {
   };
 };
 export const syncSnapshot = () => state;
+// 启动时读出上次同步时间，状态图标的提示里要用。
+void getMeta<string | undefined>("lastSync", undefined).then((lastSync) => {
+  if (!lastSync || state.lastSync) return;
+  state = { ...state, lastSync };
+  listeners.forEach((fn) => fn());
+});
 function status(phase: SyncState["phase"], message: string) {
   state = { ...state, phase, message };
   listeners.forEach((fn) => fn());

@@ -26,6 +26,9 @@ import {
   RefreshCw,
   Cloud,
   CloudOff,
+  CloudUpload,
+  CloudAlert,
+  LogIn,
   LogOut,
   MoreHorizontal,
   History,
@@ -35,7 +38,6 @@ import {
   X,
   Check,
   FolderOpen,
-  AlertCircle,
   ArrowUpRight,
   RotateCcw,
   Image as ImageIcon,
@@ -61,6 +63,7 @@ import {
   startSync,
   subscribeSync,
   syncSnapshot,
+  type SyncState,
 } from "./sync";
 import {
   assetIds,
@@ -272,6 +275,24 @@ export default function App() {
     status.phase === "idle" && records.some(needsSync)
       ? "本机修改待同步"
       : status.message;
+  const pendingCount = records.filter(needsSync).length;
+  const brandSync = (
+    <SyncIndicator
+      compact
+      status={status}
+      message={syncMessage}
+      pending={pendingCount}
+      onClick={() => (status.phase === "auth" ? setLogin(true) : void sync())}
+    />
+  );
+  const syncIndicator = (
+    <SyncIndicator
+      status={status}
+      message={syncMessage}
+      pending={pendingCount}
+      onClick={() => (status.phase === "auth" ? setLogin(true) : void sync())}
+    />
+  );
   const notify = (s: string) => setToast(s);
   useEffect(() => {
     void getMeta("signedIn", false).then((s) => {
@@ -376,8 +397,8 @@ export default function App() {
           : note && isUnsavedBlank(note)
             ? "空白笔记不会保存"
             : note?.dirty
-              ? "已保存到本机"
-              : "已同步";
+              ? "已保存到本机，待同步"
+              : "";
   const offlineReady =
     pinned &&
     !!note &&
@@ -590,6 +611,7 @@ export default function App() {
             <NotebookPen size={23} />
           </span>
           <strong>青笺</strong>
+          <span className="brand-sync">{brandSync}</span>
           <button
             className="icon subtle panel-close"
             aria-label="收起导航栏"
@@ -726,7 +748,10 @@ export default function App() {
           >
             <PanelLeftOpen size={19} />
           </button>
-          <h1>{title}</h1>
+          <div className="list-title">
+            <h1>{title}</h1>
+            <span className="list-sync">{syncIndicator}</span>
+          </div>
           <button
             className="icon"
             aria-label="新建笔记"
@@ -841,26 +866,6 @@ export default function App() {
             </div>
           )}
         </div>
-        <button
-          className={"sync-bar " + status.phase}
-          onClick={() =>
-            status.phase === "auth" ? setLogin(true) : void sync()
-          }
-        >
-          <span>
-            {status.phase === "offline" ? (
-              <CloudOff size={15} />
-            ) : status.phase === "error" || status.phase === "auth" ? (
-              <AlertCircle size={15} />
-            ) : status.phase === "syncing" ? (
-              <RefreshCw size={15} className="spinning" />
-            ) : (
-              <Cloud size={15} />
-            )}
-          </span>
-          <span>{syncMessage}</span>
-          <RefreshCw size={13} />
-        </button>
       </section>
       <main className="workspace">
         {note ? (
@@ -874,8 +879,11 @@ export default function App() {
                 <ChevronLeft size={20} />
               </button>
               {listOpener}
+              <span className="collapsed-sync">{syncIndicator}</span>
               <div className="note-actions">
-                <span className="save-label">{saveMessage}</span>
+                {saveMessage && (
+                  <span className="save-label">{saveMessage}</span>
+                )}
                 <button
                   disabled={!editable || !!note.deleted_at}
                   className={"icon " + (note.data.favorite ? "favorite" : "")}
@@ -1143,7 +1151,10 @@ export default function App() {
           </>
         ) : (
           <div className="workspace-empty">
-            <div className="workspace-empty-bar">{listOpener}</div>
+            <div className="workspace-empty-bar">
+              {listOpener}
+              <span className="collapsed-sync">{syncIndicator}</span>
+            </div>
             <NotebookPen size={36} strokeWidth={1.2} />
             <p>选择或新建一篇笔记</p>
             {listCollapsed && (
@@ -1350,5 +1361,89 @@ export default function App() {
         </div>
       )}
     </div>
+  );
+}
+
+function syncTime(iso?: string) {
+  if (!iso) return "";
+  const d = new Date(iso),
+    now = new Date();
+  const hm = d.toLocaleTimeString("zh-CN", {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  return d.toDateString() === now.toDateString()
+    ? hm
+    : `${d.getMonth() + 1}/${d.getDate()} ${hm}`;
+}
+
+/** 同步状态（「青笺」旁，导航栏看不到时退到列表标题旁或编辑器顶栏）：图标区分状态，异常时带简短文字，悬停看详情，点击立即同步。 */
+function SyncIndicator({
+  status,
+  message,
+  pending,
+  onClick,
+  compact,
+}: {
+  /** 只显示图标（待同步时带篇数），文字放进悬停提示，用于「青笺」旁的窄位置。 */
+  compact?: boolean;
+  status: SyncState;
+  message: string;
+  pending: number;
+  onClick: () => void;
+}) {
+  const last = syncTime(status.lastSync);
+  const phase = status.phase;
+  const kind = phase === "idle" ? (pending ? "pending" : "synced") : phase;
+  const icon =
+    kind === "syncing" ? (
+      <RefreshCw size={14} className="spinning" />
+    ) : kind === "offline" ? (
+      <CloudOff size={15} />
+    ) : kind === "auth" ? (
+      <LogIn size={14} />
+    ) : kind === "error" ? (
+      <CloudAlert size={15} />
+    ) : kind === "pending" ? (
+      <CloudUpload size={15} />
+    ) : (
+      <Cloud size={15} />
+    );
+  const base =
+    kind === "pending"
+      ? String(pending)
+      : kind === "offline"
+        ? "离线"
+        : kind === "auth"
+          ? "需登录"
+          : kind === "error"
+            ? "同步失败"
+            : "";
+  // 离线或出错时，顺带显示有几篇还没传上去。
+  const label = compact
+    ? kind === "pending"
+      ? base
+      : ""
+    : base && kind !== "pending" && pending
+      ? `${base} · ${pending}`
+      : base;
+  const detail = [
+    kind === "pending" ? `${pending} 篇笔记的修改待同步` : message,
+    pending && kind !== "pending" ? `${pending} 篇待同步` : "",
+    last ? `上次同步 ${last}` : "",
+    kind === "auth" ? "点击登录" : kind === "syncing" ? "" : "点击立即同步",
+  ]
+    .filter(Boolean)
+    .join("\n");
+  return (
+    <button
+      className={"sync-indicator " + kind}
+      title={detail}
+      aria-label={detail.replace(/\n/g, "，")}
+      onClick={onClick}
+    >
+      {icon}
+      {label && <span>{label}</span>}
+    </button>
   );
 }
