@@ -409,6 +409,22 @@ button.primary:hover {
 .note-row:hover {
   background: var(--fill-1);
 }
+/* 相邻条目之间的细分隔线；悬停或选中的条目及其下一条不画线，避免与底色叠在一起 */
+.note-row + .note-row:after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 12px;
+  right: 12px;
+  height: 1px;
+  background: var(--line);
+}
+.note-row:hover:after,
+.note-row.selected:after,
+.note-row:hover + .note-row:after,
+.note-row.selected + .note-row:after {
+  opacity: 0;
+}
 .note-row.selected {
   background: var(--fill-2);
 }
@@ -515,7 +531,7 @@ button.primary:hover {
   position: relative;
 }
 .note-topbar {
-  height: 72px;
+  height: 52px;
   padding: 0 34px;
   border-bottom: 1px solid var(--line);
   display: flex;
@@ -544,7 +560,7 @@ button.primary:hover {
 .dropdown {
   position: absolute;
   right: 25px;
-  top: 58px;
+  top: 46px;
   width: 230px;
   padding: 7px;
   background: var(--surface);
@@ -571,7 +587,7 @@ button.primary:hover {
 .document {
   max-width: 900px;
   margin: 0 auto;
-  padding: 43px 48px 80px;
+  padding: 18px 48px 80px;
 }
 .doc-meta {
   font-size: 11px;
@@ -596,13 +612,13 @@ button.primary:hover {
   width: 100%;
   border: 0;
   outline: none !important;
-  font-size: 32px;
+  font-size: 24px;
   font-weight: 650;
-  letter-spacing: 0.3px;
-  margin: 13px 0 16px;
+  letter-spacing: 0.2px;
+  margin: 4px 0 8px;
   padding: 0;
   background: none;
-  line-height: 1.5;
+  line-height: 1.4;
   color: var(--text);
 }
 .note-title::placeholder {
@@ -613,14 +629,14 @@ button.primary:hover {
   align-items: center;
   gap: 7px;
   flex-wrap: wrap;
-  margin-bottom: 23px;
+  margin-bottom: 10px;
   color: var(--text-3);
   font-size: 11px;
 }
 .note-properties select {
   border: 0;
   border-radius: 4px;
-  padding: 5px 3px;
+  padding: 3px;
   background: var(--fill-1);
   color: var(--text-3);
   max-width: 150px;
@@ -629,7 +645,7 @@ button.primary:hover {
 .tag-chip {
   background: var(--fill-2);
   border-radius: 4px;
-  padding: 5px 7px;
+  padding: 3px 7px;
   font-size: 11px;
   color: var(--text-2);
 }
@@ -639,13 +655,13 @@ button.primary:hover {
   gap: 2px;
   border-top: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
-  padding: 8px 0;
-  margin-bottom: 25px;
+  padding: 3px 0;
+  margin-bottom: 12px;
   flex-wrap: wrap;
 }
 .toolbar button {
-  height: 30px;
-  min-width: 30px;
+  height: 28px;
+  min-width: 28px;
   padding: 5px;
   border-radius: 5px;
   color: var(--text-3);
@@ -670,8 +686,8 @@ button.primary:hover {
 }
 .prose {
   outline: none;
-  line-height: 1.95;
-  font-size: 16px;
+  line-height: 1.7;
+  font-size: 15px;
   min-height: 350px;
   color: var(--text-2);
   overflow-wrap: anywhere;
@@ -680,29 +696,35 @@ button.primary:hover {
   margin-top: 0;
 }
 .prose p {
-  margin: 0 0 14px;
+  margin: 0 0 4px;
+}
+/* 空段落（常被当作空行使用）只占大约半行高，避免大片空白 */
+.prose p:not(.is-editor-empty):has(> br.ProseMirror-trailingBreak:only-child) {
+  line-height: 0.7;
 }
 .prose h1 {
-  font-size: 27px;
-  line-height: 1.5;
+  font-size: 22px;
+  line-height: 1.45;
   color: var(--text);
-  margin: 30px 0 15px;
+  margin: 18px 0 8px;
 }
 .prose h2 {
-  font-size: 23px;
-  line-height: 1.6;
+  font-size: 19px;
+  line-height: 1.5;
   color: var(--text);
-  margin: 26px 0 13px;
+  margin: 16px 0 6px;
 }
 .prose h3 {
-  font-size: 19px;
+  font-size: 17px;
+  line-height: 1.5;
   color: var(--text);
+  margin: 14px 0 4px;
 }
 .prose blockquote {
   border-left: 3px solid var(--accent-line);
   background: var(--fill-1);
-  margin: 22px 0;
-  padding: 14px 20px;
+  margin: 10px 0;
+  padding: 8px 16px;
   color: var(--text-2);
 }
 .prose blockquote p {
@@ -711,7 +733,7 @@ button.primary:hover {
 .prose pre {
   background: var(--fill-2);
   border: 1px solid var(--line);
-  padding: 17px;
+  padding: 12px 14px;
   border-radius: 7px;
   font-size: 13px;
   overflow: auto;
@@ -730,9 +752,10 @@ button.primary:hover {
 .prose ul,
 .prose ol {
   padding-left: 25px;
+  margin: 4px 0;
 }
 .prose li p {
-  margin: 0 0 5px;
+  margin: 0 0 2px;
 }
 .prose mark {
   background: var(--mark);
@@ -741,7 +764,7 @@ button.primary:hover {
 .prose hr {
   border: 0;
   border-top: 1px solid var(--line);
-  margin: 25px 0;
+  margin: 14px 0;
 }
 .prose p.is-editor-empty:first-child:before {
   content: attr(data-placeholder);
@@ -1286,7 +1309,7 @@ button.primary:hover {
     --list-w: 340px;
   }
   .document {
-    padding-top: 55px;
+    padding-top: 24px;
   }
 }
 @media (max-width: 1100px) {
@@ -1298,13 +1321,13 @@ button.primary:hover {
     padding: 24px 12px 0;
   }
   .document {
-    padding: 30px 28px 70px;
+    padding: 16px 28px 70px;
   }
   .note-topbar {
     padding: 0 23px;
   }
   .note-title {
-    font-size: 27px;
+    font-size: 22px;
   }
   .toolbar {
     gap: 1px;
@@ -1362,10 +1385,10 @@ button.primary:hover {
     display: none;
   }
   .document {
-    padding: 26px 24px 65px;
+    padding: 14px 24px 65px;
   }
   .note-topbar {
-    height: 60px;
+    height: 52px;
     padding: 0 14px;
   }
   .note-topbar > .mobile-only {
@@ -1449,7 +1472,7 @@ button.primary:hover {
     font-size: 12px;
   }
   .note-topbar {
-    height: calc(60px + env(safe-area-inset-top));
+    height: calc(52px + env(safe-area-inset-top));
     padding-top: env(safe-area-inset-top);
   }
   .note-topbar > .mobile-only {
@@ -1463,26 +1486,26 @@ button.primary:hover {
     height: 38px;
   }
   .document {
-    padding: 27px 23px 50px;
+    padding: 12px 18px 50px;
   }
   .note-title {
-    font-size: 28px;
-    margin-top: 12px;
+    font-size: 22px;
+    margin-top: 4px;
   }
   .note-properties {
-    margin-bottom: 22px;
-    gap: 8px;
+    margin-bottom: 8px;
+    gap: 6px;
   }
   .note-properties select {
     font-size: 13px;
-    padding: 7px 4px;
+    padding: 4px;
   }
   .toolbar {
     flex-wrap: nowrap;
     overflow-x: auto;
-    margin-left: -23px;
-    margin-right: -23px;
-    padding: 8px 15px;
+    margin-left: -18px;
+    margin-right: -18px;
+    padding: 3px 10px;
     position: sticky;
     top: 0;
     background: var(--surface);
@@ -1491,9 +1514,9 @@ button.primary:hover {
   }
   .toolbar button {
     flex-shrink: 0;
-    min-width: 36px;
-    width: 36px;
-    height: 36px;
+    min-width: 34px;
+    width: 34px;
+    height: 34px;
   }
   .toolbar select {
     flex-shrink: 0;
@@ -1503,15 +1526,15 @@ button.primary:hover {
     flex-shrink: 0;
   }
   .prose {
-    font-size: 17px;
+    font-size: 16px;
     min-height: 350px;
-    line-height: 1.95;
+    line-height: 1.7;
   }
   .prose h2 {
-    font-size: 23px;
+    font-size: 20px;
   }
   .prose h1 {
-    font-size: 27px;
+    font-size: 23px;
   }
   .document-footer {
     font-size: 11px;
