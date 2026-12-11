@@ -119,17 +119,11 @@ function Login({
           <br />
           有处安放。
         </h1>
-        <p>
-          一页笔记，一点灵感。
-          <br />
-          随时记录，慢慢整理。
-        </p>
         <div className="art-lines">
           <span />
           <span />
           <span />
         </div>
-        <small>青笺 · YOUR PERSONAL NOTEBOOK</small>
       </div>
       <form className="login-form" onSubmit={submit}>
         {onClose && (
@@ -146,8 +140,7 @@ function Login({
           <NotebookPen size={24} />
           <strong>青笺</strong>
         </div>
-        <h2>欢迎回来</h2>
-        <p>登录你的个人笔记空间</p>
+        <h2>登录</h2>
         {!configured && (
           <div className="setup-notice" role="alert">
             <strong>尚未设置登录密码</strong>
@@ -181,7 +174,6 @@ function Login({
         <button className="primary" disabled={busy || !configured}>
           {busy ? "正在登录…" : "进入笔记"}
         </button>
-        <small>仅供个人使用 · 不开放注册</small>
       </form>
     </div>
   );
@@ -483,10 +475,7 @@ export default function App() {
           <span className="brand-mark">
             <NotebookPen size={23} />
           </span>
-          <div>
-            <strong>青笺</strong>
-            <small>个人笔记空间</small>
-          </div>
+          <strong>青笺</strong>
           <button
             className="icon subtle panel-close"
             aria-label="收起导航栏"
@@ -498,10 +487,6 @@ export default function App() {
             <PanelLeftClose size={18} />
           </button>
         </div>
-        <button className="new-note primary" onClick={() => void newNote()}>
-          <Plus size={18} />
-          新建笔记
-        </button>
         <nav>
           <button
             className={filter === "all" ? "nav-item active" : "nav-item"}
@@ -573,30 +558,26 @@ export default function App() {
           </button>
         </div>
         <nav className="tags-nav">
-          {tags.length ? (
-            tags.map((t) => (
-              <div className="category-row" key={t.id}>
-                <button
-                  className={
-                    filter === "tag:" + t.id ? "nav-item active" : "nav-item"
-                  }
-                  onClick={() => chooseFilter("tag:" + t.id)}
-                >
-                  <Tag size={15} />
-                  <span className="category-name">{t.data.title}</span>
-                </button>
-                <button
-                  className="category-edit"
-                  aria-label={"管理标签 " + t.data.title}
-                  onClick={() => void manageCategory(t)}
-                >
-                  <MoreHorizontal size={14} />
-                </button>
-              </div>
-            ))
-          ) : (
-            <p className="nav-empty">用标签串联灵感</p>
-          )}
+          {tags.map((t) => (
+            <div className="category-row" key={t.id}>
+              <button
+                className={
+                  filter === "tag:" + t.id ? "nav-item active" : "nav-item"
+                }
+                onClick={() => chooseFilter("tag:" + t.id)}
+              >
+                <Tag size={15} />
+                <span className="category-name">{t.data.title}</span>
+              </button>
+              <button
+                className="category-edit"
+                aria-label={"管理标签 " + t.data.title}
+                onClick={() => void manageCategory(t)}
+              >
+                <MoreHorizontal size={14} />
+              </button>
+            </div>
+          ))}
         </nav>
         <div className="sidebar-bottom">
           <button
@@ -610,13 +591,6 @@ export default function App() {
             <Settings size={17} />
             设置
           </button>
-          <div className="profile">
-            <span>我</span>
-            <div>
-              <strong>我的空间</strong>
-              <small>私有 · 仅自己可见</small>
-            </div>
-          </div>
         </div>
       </aside>
       <section className="note-list">
@@ -668,13 +642,9 @@ export default function App() {
             </button>
           )}
         </div>
-        <div className="list-caption">
-          <span>{filtered.length} 篇笔记</span>
-          <span>最近修改</span>
-        </div>
         {filter === "trash" && (
           <div className="trash-notice">
-            <p>回收站中的笔记不会自动删除，清空后无法恢复。</p>
+            <p>清空后无法恢复</p>
             <button
               disabled={!trashCount || purging}
               onClick={async () => {
@@ -699,7 +669,7 @@ export default function App() {
               }}
             >
               <Trash2 size={14} />
-              {purging ? "正在清空…" : "清空回收站"}
+              {purging ? "正在清空…" : "清空"}
             </button>
           </div>
         )}
@@ -714,7 +684,7 @@ export default function App() {
                 <strong>{n.data.title || "未命名笔记"}</strong>
                 {n.data.favorite && <Star size={13} fill="currentColor" />}
               </div>
-              <p>{textOf(n.data.body).trim() || "还没有内容，开始记录吧"}</p>
+              <p>{textOf(n.data.body).trim() || "无内容"}</p>
               <div className="card-meta">
                 <time>{date(n.updated_at)}</time>
                 {n.data.conflictOf ? (
@@ -742,10 +712,7 @@ export default function App() {
           {!filtered.length && (
             <div className="list-empty">
               <FolderOpen size={28} />
-              <p>{query ? "没有找到相关笔记" : "这里还没有笔记"}</p>
-              {!query && filter !== "trash" && (
-                <button onClick={() => void newNote()}>写下第一篇</button>
-              )}
+              <p>{query ? "没有匹配的笔记" : "暂无笔记"}</p>
             </div>
           )}
         </div>
@@ -782,12 +749,6 @@ export default function App() {
                 <ChevronLeft size={20} />
               </button>
               {listOpener}
-              <span className="breadcrumb">
-                <BookOpen size={15} />
-                {notebooks.find((b) => b.id === note.data.notebookId)?.data
-                  .title || "默认"}
-                <span>/</span>笔记
-              </span>
               <div className="note-actions">
                 <span className="save-label">{saveMessage}</span>
                 <button
@@ -895,14 +856,14 @@ export default function App() {
             {note.deleted_at ? (
               <div className="trash-banner">
                 <Trash2 size={17} />
-                <span>这篇笔记已移入回收站</span>
+                <span>已在回收站</span>
                 <button
                   disabled={!editable}
                   onClick={() =>
                     void action(() => editRecord(note.id, {}, false))
                   }
                 >
-                  恢复笔记
+                  恢复
                 </button>
                 <button
                   className="danger"
@@ -1044,29 +1005,23 @@ export default function App() {
                 {textOf(note.data.body)
                   .replace(/\s/g, "")
                   .length.toLocaleString()}{" "}
-                字 · {assetIds(note.data.body).length} 张图片 · {saveMessage}
+                字
+                {assetIds(note.data.body).length > 0 &&
+                  ` · ${assetIds(note.data.body).length} 张图片`}
               </span>
-              <span>记录，让想法生长</span>
             </footer>
           </>
         ) : (
           <div className="workspace-empty">
             <div className="workspace-empty-bar">{listOpener}</div>
-            <div className="empty-icon">
-              <NotebookPen size={42} strokeWidth={1.3} />
-            </div>
-            <p className="eyebrow">留一点空间，给新的想法</p>
-            <h2>从一页空白开始</h2>
-            <p>
-              随手记下灵感、日常与值得珍藏的事。
-              <br />
-              你的笔记，会在这里慢慢生长。
-            </p>
-            <button className="primary" onClick={() => void newNote()}>
-              <Plus size={17} />
-              写一篇笔记
-            </button>
-            <small>富文本编辑 · 图片记录 · 离线保存</small>
+            <NotebookPen size={36} strokeWidth={1.2} />
+            <p>选择或新建一篇笔记</p>
+            {listCollapsed && (
+              <button className="primary" onClick={() => void newNote()}>
+                <Plus size={17} />
+                新建笔记
+              </button>
+            )}
           </div>
         )}
       </main>
@@ -1155,7 +1110,7 @@ export default function App() {
         <div className="modal-overlay">
           <section className="modal" role="dialog" aria-label="设置">
             <header>
-              <h2>空间设置</h2>
+              <h2>设置</h2>
               <button aria-label="关闭设置" onClick={() => setSettings(false)}>
                 <X />
               </button>
@@ -1163,7 +1118,7 @@ export default function App() {
             <div className="settings-row">
               <div>
                 <strong>本机存储</strong>
-                <p>笔记正文自动缓存，图片在查看后可离线使用。</p>
+                <p>正文自动缓存，图片查看后可离线使用</p>
               </div>
               <button
                 onClick={() =>
@@ -1189,7 +1144,7 @@ export default function App() {
             <div className="settings-row">
               <div>
                 <strong>图片用量</strong>
-                <p>图片使用私有存储，仅登录后可访问。</p>
+                <p>私有存储，登录后可访问</p>
               </div>
               <button
                 onClick={() =>
@@ -1203,9 +1158,6 @@ export default function App() {
               >
                 查看
               </button>
-            </div>
-            <div className="settings-note">
-              当前版本提供历史版本和回收站，暂不提供完整备份。账号密码通过服务端配置管理。
             </div>
             <button className="logout" onClick={() => void logout()}>
               <LogOut size={16} />
