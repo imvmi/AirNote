@@ -51,7 +51,7 @@ npm run test:integration
 
 ## 部署到自己的 Cloudflare
 
-D1、R2 免费额度与 Workers 免费套餐独立，R2 是否启用以及支付资料要求取决于账户状态。三种方式任选其一，部署时都会在你的账户里自动创建 D1 数据库 `personal-note` 和 R2 存储桶 `personal-note-images`，Worker 第一次处理请求时自动建表，不需要手动执行 SQL。
+D1、R2 免费额度与 Workers 免费套餐独立，R2 是否启用以及支付资料要求取决于账户状态。三种方式任选其一，部署时都会在你的账户里自动创建 D1 数据库 `note` 和 R2 存储桶 `note`，Worker 第一次处理请求时自动建表，不需要手动执行 SQL。
 
 ### 一键部署
 
@@ -63,7 +63,7 @@ D1、R2 免费额度与 Workers 免费套餐独立，R2 是否启用以及支付
 
 1. Fork 本仓库到自己的 GitHub 账号。
 2. 进入 [Cloudflare Workers & Pages](https://dash.cloudflare.com/?to=/:account/workers-and-pages/create)，选择导入 Git 仓库（Continue with GitHub），选中你 Fork 的仓库。
-3. 项目名称填 `personal-note`（需与 `wrangler.jsonc` 中的 `name` 一致）；构建命令填 `npm run build`，部署命令填 `npm run deploy`。
+3. 项目名称填 `note`（需与 `wrangler.jsonc` 中的 `name` 一致）；构建命令填 `npm run build`，部署命令填 `npm run deploy`。
 4. 等部署完成后，打开生成的 Workers 域名。
    - 登录页提示“尚未设置登录密码”时，到该 Worker 的“设置 → 变量和机密”添加类型为 **Secret（密钥）** 的 `AUTH_PASSWORD`，值为你的登录密码，保存后刷新页面。请使用足够长的专属密码，不要使用示例值。
    - 默认账号为 `owner`。如需修改，在同一位置添加文本变量 `AUTH_USERNAME`。配置中启用了 `keep_vars`，之后自动重新部署不会覆盖你在控制台添加的变量。

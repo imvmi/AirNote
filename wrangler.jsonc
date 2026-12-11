@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "personal-note",
+  "name": "note",
   "main": "worker/index.ts",
   "compatibility_date": "2026-12-01",
   "assets": {
@@ -16,12 +16,12 @@
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "personal-note",
+      "database_name": "note",
       "migrations_dir": "migrations",
     },
   ],
   "r2_buckets": [
-    { "binding": "IMAGES", "bucket_name": "personal-note-images" },
+    { "binding": "IMAGES", "bucket_name": "note" },
   ],
   "observability": { "enabled": true, "logs": { "invocation_logs": false } },
 }
