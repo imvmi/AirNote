@@ -904,7 +904,7 @@ export default function App() {
                   )}
                 </div>
                 <ImeInput
-                  key={note.id}
+                  key={"title:" + note.id}
                   className="note-title"
                   aria-label="笔记标题"
                   placeholder="未命名笔记"
@@ -991,7 +991,7 @@ export default function App() {
                   </div>
                 ) : (
                   <NoteEditor
-                    key={note.id}
+                    key={"body:" + note.id}
                     note={note}
                     onError={notify}
                     onSaving={setSaving}
