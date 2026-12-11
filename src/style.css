@@ -253,14 +253,18 @@ button.primary:hover {
   font-size: 14px;
   color: var(--text-2);
 }
-/* 数字统一右对齐在同一列；管理按钮悬停时占用同一位置，不挤动数字 */
+/* 数字跟在名称后面，加括号、浅色 */
 .nav-item .count {
-  margin-left: auto;
-  min-width: 24px;
-  text-align: right;
+  margin-left: -5px;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
-  color: var(--text-3);
+  color: var(--text-4);
+}
+.nav-item .count:not(:empty)::before {
+  content: "(";
+}
+.nav-item .count:not(:empty)::after {
+  content: ")";
 }
 .nav-item.active {
   background: var(--fill-3);
@@ -268,7 +272,7 @@ button.primary:hover {
   font-weight: 600;
 }
 .nav-item.active > .count {
-  color: var(--text-2);
+  color: var(--text-3);
 }
 .nav-item:hover {
   background: var(--fill-2);
@@ -295,7 +299,8 @@ button.primary:hover {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  flex: 1;
+  flex: 0 1 auto;
+  min-width: 0;
   text-align: left;
   font-size: 14px !important;
 }
@@ -318,9 +323,8 @@ button.primary:hover {
 .category-edit:focus-visible {
   opacity: 1;
 }
-.category-row:hover .count,
-.category-row:focus-within .count {
-  visibility: hidden;
+.category-row .nav-item {
+  padding-right: 38px;
 }
 .tags-nav {
   padding-bottom: 20px;
@@ -1328,14 +1332,6 @@ button.primary:hover {
   }
   .category-edit {
     opacity: 1;
-  }
-  /* 窄屏上管理按钮常驻，数字整体左移一格，仍在同一列 */
-  .sidebar .nav-item .count {
-    margin-right: 24px;
-  }
-  .category-row:hover .count,
-  .category-row:focus-within .count {
-    visibility: visible;
   }
   .login-art {
     width: 340px;
