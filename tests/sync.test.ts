@@ -326,3 +326,72 @@ describe("metadata-only sync (bodies download on open)", () => {
     expect(rows[0].dirty).toBe(false);
   });
 });
+describe("request-saving sync modes", () => {
+  const empty = () =>
+    Response.json({ changes: [], cursor: 0, until: 0, more: false });
+  it("does not call /me before syncing", async () => {
+    const urls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        urls.push(url);
+        return empty();
+      }),
+    );
+    await sync();
+    expect(urls).toEqual(["/api/changes?lite=1&since=0"]);
+  });
+  it("push mode uploads edits without pulling changes", async () => {
+    const local = make();
+    await db.records.put(local);
+    const urls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        urls.push(url);
+        return Response.json({
+          record: { ...local, version: 2, dirty: undefined },
+        });
+      }),
+    );
+    await sync("push");
+    expect(urls).toEqual(["/api/mutate"]);
+    expect((await db.records.get(local.id))?.dirty).toBe(false);
+  });
+  it("push mode sends nothing when there are no local edits", async () => {
+    const fetch = vi.fn(async () => empty());
+    vi.stubGlobal("fetch", fetch);
+    await sync("push");
+    expect(fetch).not.toHaveBeenCalled();
+  });
+  it("a full sync requested during a push still pulls afterwards", async () => {
+    const local = make();
+    await db.records.put(local);
+    const urls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        urls.push(url);
+        if (url.endsWith("/mutate"))
+          return Response.json({ record: { ...local, version: 2 } });
+        return empty();
+      }),
+    );
+    const push = sync("push");
+    const full = sync("full");
+    await Promise.all([push, full]);
+    expect(urls).toEqual(["/api/mutate", "/api/changes?lite=1&since=0"]);
+  });
+  it("a non-session 401 on upload does not mark the record as failed", async () => {
+    const local = make();
+    await db.records.put(local);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ error: "portal" }, { status: 401 })),
+    );
+    await sync();
+    const current = await db.records.get(local.id);
+    expect(current?.dirty).toBe(true);
+    expect(current?.error).toBeUndefined();
+  });
+});

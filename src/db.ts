@@ -93,10 +93,26 @@ export async function editRecord(
   });
   triggerSync();
 }
-let timer: ReturnType<typeof setTimeout>;
+// 修改立刻存进本机，上传稍后合并进行：停顿 5 秒推送一次，持续输入时最多每 10 秒推送一次。
+const PUSH_AFTER_IDLE = 5000,
+  PUSH_AT_MOST = 10000;
+let timer: ReturnType<typeof setTimeout> | undefined,
+  firstEdit = 0;
 function triggerSync() {
+  const now = Date.now();
+  if (!firstEdit) firstEdit = now;
   clearTimeout(timer);
-  timer = setTimeout(() => window.dispatchEvent(new Event("note-sync")), 1200);
+  timer = setTimeout(
+    flushEdits,
+    Math.min(PUSH_AFTER_IDLE, firstEdit + PUSH_AT_MOST - now),
+  );
+}
+/** 立刻推送还在等待的修改，例如页面切到后台或关闭前。 */
+export function flushEdits() {
+  clearTimeout(timer);
+  timer = undefined;
+  firstEdit = 0;
+  window.dispatchEvent(new Event("note-push"));
 }
 /**
  * 清除本机的笔记、笔记本、标签、图片缓存和同步进度。
