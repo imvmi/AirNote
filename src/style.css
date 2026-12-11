@@ -201,7 +201,8 @@ button.primary:hover {
     display: none;
   }
   .app.nav-collapsed .nav-open,
-  .app.list-collapsed .workspace .panel-open {
+  .app.list-collapsed .workspace .panel-open,
+  .app.list-collapsed .collapsed-sync {
     display: inline-flex;
   }
   .app.nav-collapsed .nav-open {
@@ -501,26 +502,60 @@ button.primary:hover {
 .list-empty > svg {
   color: var(--text-4);
 }
-.sync-bar {
-  display: flex;
-  justify-content: flex-start;
-  gap: 8px;
-  font-size: 11px;
-  color: var(--text-3);
-  border-top: 1px solid var(--line);
-  padding: 15px 20px;
-  min-height: 48px;
-  text-align: left;
-}
-.sync-bar > span:nth-child(2) {
+/* 列表标题旁的同步状态 */
+.list-title {
   flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.list-heading .list-title h1 {
+  flex: 0 1 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.sync-bar.error,
-.sync-bar.auth {
+.sync-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  height: 24px;
+  min-width: 24px;
+  justify-content: center;
+  padding: 0 5px;
+  border-radius: 12px;
+  font-size: 11px;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--text-3);
+}
+.sync-indicator:hover {
+  background: var(--fill-2);
+  color: var(--text-2);
+}
+.sync-indicator.syncing {
+  color: var(--accent-text);
+}
+.sync-indicator.pending,
+.sync-indicator.offline {
+  color: var(--warn-text);
+  background: var(--warn-bg);
+}
+.sync-indicator.error,
+.sync-indicator.auth {
   color: var(--danger);
+  background: var(--fill-1);
+}
+.collapsed-sync {
+  display: none;
+}
+.workspace-empty-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
 }
 .workspace {
   display: flex;
@@ -1467,10 +1502,6 @@ button.primary:hover {
     padding: 14px 14px 4px;
     font-size: 12px;
   }
-  .sync-bar {
-    padding: 14px 24px calc(14px + env(safe-area-inset-bottom));
-    font-size: 12px;
-  }
   .note-topbar {
     height: calc(52px + env(safe-area-inset-top));
     padding-top: env(safe-area-inset-top);
@@ -1612,9 +1643,6 @@ button.primary:hover {
 }
 .toolbar select {
   font-size: 14px;
-}
-.sync-bar {
-  font-size: 12px;
 }
 .lightbox {
   position: fixed;
