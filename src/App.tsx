@@ -49,9 +49,11 @@ import {
   getMeta,
   setMeta,
   imageBlob,
+  clearLocalData,
 } from "./db";
 import {
   api,
+  ApiError,
   sync,
   emptyTrash,
   purgeNote,
@@ -96,9 +98,11 @@ const month = (s: string) => {
 function Login({
   onSuccess,
   onClose,
+  notice,
 }: {
   onSuccess: () => void;
   onClose?: () => void;
+  notice?: string;
 }) {
   const [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
@@ -107,6 +111,16 @@ function Login({
     api("/status")
       .then((d) => setConfigured(d.configured !== false))
       .catch(() => {});
+    // 上次退出时没连上服务器：补发一次，让那次的会话在服务器上也失效。
+    void getMeta("pendingLogout", false).then(async (pending) => {
+      if (!pending) return;
+      try {
+        await api("/logout", { method: "POST", body: "{}" });
+      } catch (e) {
+        if (!(e instanceof ApiError && e.status === 401)) return;
+      }
+      await setMeta("pendingLogout", false);
+    });
   }, []);
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -121,6 +135,7 @@ function Login({
         }),
       });
       await setMeta("signedIn", true);
+      await setMeta("pendingLogout", false);
       onSuccess();
       void sync();
     } catch (e) {
@@ -149,6 +164,11 @@ function Login({
           <h1>青笺</h1>
           <p>让想法，有处安放</p>
         </header>
+        {notice && (
+          <div className="setup-notice" role="status">
+            <span>{notice}</span>
+          </div>
+        )}
         {!configured && (
           <div className="setup-notice" role="alert">
             <strong>尚未设置登录密码</strong>
@@ -190,7 +210,8 @@ export default function App() {
   const records = useLiveQuery(() => db.records.toArray(), []) || [];
   const [ready, setReady] = useState(false),
     [signed, setSigned] = useState(false),
-    [login, setLogin] = useState(false);
+    [login, setLogin] = useState(false),
+    [loginNotice, setLoginNotice] = useState("");
   const [filter, setFilter] = useState("all"),
     [query, setQuery] = useState(""),
     [selected, setSelected] = useState<string | null>(null),
@@ -233,8 +254,25 @@ export default function App() {
       setReady(true);
     });
     const f = (e: Event) => setUpdate((e as CustomEvent).detail);
+    const expired = (e: Event) => {
+      const kept = (e as CustomEvent<number>).detail;
+      setLoginNotice(
+        "登录已失效，本机缓存的笔记和图片已清除。" +
+          (kept
+            ? `另有 ${kept} 条未同步的修改已保留，登录后会自动上传。`
+            : "登录后会重新同步。"),
+      );
+      setSigned(false);
+      setLogin(false);
+      setSettings(false);
+      setSelected(null);
+    };
     window.addEventListener("sw-update", f);
-    return () => window.removeEventListener("sw-update", f);
+    window.addEventListener("session-expired", expired);
+    return () => {
+      window.removeEventListener("sw-update", f);
+      window.removeEventListener("session-expired", expired);
+    };
   }, []);
   useEffect(() => {
     if (!signed) return;
@@ -437,35 +475,43 @@ export default function App() {
     });
   }
   async function logout() {
-    const dirty = records.some(needsSync);
+    const dirty = records.filter(needsSync).length;
     if (
       dirty &&
-      !(await confirmAction("还有未同步内容。退出后将保留本机草稿，确定退出？"))
+      !(await confirmAction(
+        `还有 ${dirty} 条修改未同步。退出后会清除本机其余笔记和图片，只保留这些修改，下次登录后自动上传。确定退出？`,
+      ))
     )
       return;
-    const clear =
-      !dirty &&
-      (await confirmAction(
-        "是否同时清除本机笔记和图片缓存？取消则保留以供下次使用。",
-      ));
+    let pendingLogout = false;
     try {
       await api("/logout", { method: "POST", body: "{}" });
-    } catch {
-      notify("网络不可用，服务器会话将在到期后失效");
+    } catch (e) {
+      // 会话本来就已失效时不用补发；断网时下次打开登录页再补发。
+      pendingLogout = !(e instanceof ApiError && e.status === 401);
     }
-    if (clear)
-      await db.transaction("rw", db.records, db.assets, db.meta, async () => {
-        await db.records.clear();
-        await db.assets.clear();
-        await db.meta.clear();
-      });
+    const kept = await clearLocalData();
     await setMeta("signedIn", false);
+    if (pendingLogout) await setMeta("pendingLogout", true);
+    setLoginNotice(
+      "已退出，本机缓存的笔记和图片已清除。" +
+        (kept ? `${kept} 条未同步的修改已保留，登录后会自动上传。` : ""),
+    );
     setSigned(false);
     setSettings(false);
     setSelected(null);
   }
   if (!ready) return <div className="loading">正在打开青笺…</div>;
-  if (!signed) return <Login onSuccess={() => setSigned(true)} />;
+  if (!signed)
+    return (
+      <Login
+        notice={loginNotice}
+        onSuccess={() => {
+          setLoginNotice("");
+          setSigned(true);
+        }}
+      />
+    );
   return (
     <div
       className={
@@ -1168,7 +1214,9 @@ export default function App() {
             <div className="settings-row">
               <div>
                 <strong>本机存储</strong>
-                <p>正文自动缓存，图片查看后可离线使用</p>
+                <p>
+                  正文自动缓存，图片查看后可离线使用；退出登录或登录失效时清除
+                </p>
               </div>
               <button
                 onClick={() =>

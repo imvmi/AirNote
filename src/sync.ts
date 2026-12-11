@@ -1,4 +1,4 @@
-import { db, getMeta, setMeta } from "./db";
+import { clearLocalData, db, getMeta, setMeta } from "./db";
 import {
   assetIds,
   needsSync,
@@ -23,7 +23,7 @@ function status(phase: SyncState["phase"], message: string) {
   state = { ...state, phase, message };
   listeners.forEach((fn) => fn());
 }
-class ApiError extends Error {
+export class ApiError extends Error {
   constructor(
     public status: number,
     message: string,
@@ -49,8 +49,25 @@ export async function api(path: string, init?: RequestInit) {
   } catch {
     throw new ApiError(r.status, "服务暂时不可用，请稍后重试");
   }
-  if (!r.ok) throw new ApiError(r.status, d.error || "请求失败", d);
+  if (!r.ok) {
+    // 其他请求发现会话失效时，交给同步流程统一清理。
+    if (isSessionInvalid(r.status, d) && !["/me", "/logout"].includes(path))
+      window.dispatchEvent(new Event("note-sync"));
+    throw new ApiError(r.status, d.error || "请求失败", d);
+  }
   return d;
+}
+/** 服务器明确表示会话失效（过期、已退出或密码已更换）。断网、代理或门户页的 401 不算。 */
+export const isSessionInvalid = (status: number, data: any) =>
+  status === 401 && data?.code === "session_invalid";
+/**
+ * 会话失效：清除本机笔记和图片缓存，只保留未同步的草稿，然后回到登录页。
+ * 重新登录后同步会自动上传这些草稿。
+ */
+async function expireSession() {
+  const kept = await clearLocalData();
+  await setMeta("signedIn", false);
+  window.dispatchEvent(new CustomEvent("session-expired", { detail: kept }));
 }
 let running: Promise<void> | undefined;
 export async function sync() {
@@ -76,8 +93,8 @@ export async function sync() {
                 body: a.blob,
               });
               if (!r.ok) {
-                const d: any = await r.json();
-                throw new ApiError(r.status, d.error);
+                const d: any = await r.json().catch(() => ({}));
+                throw new ApiError(r.status, d.error || "图片上传失败", d);
               }
               await db.assets.update(id, { uploaded: true });
             }
@@ -101,6 +118,8 @@ export async function sync() {
             else await db.records.put({ ...current, version: record.version });
           });
         } catch (e) {
+          if (e instanceof ApiError && isSessionInvalid(e.status, e.data))
+            throw e;
           if (e instanceof ApiError && e.status === 409) {
             await preserveConflict(sent.id, e.data.current);
             continue;
@@ -141,7 +160,10 @@ export async function sync() {
       status("idle", remaining ? "本机修改待同步" : "已同步");
       if (remaining) setTimeout(() => void sync(), 1500);
     } catch (e) {
-      if (e instanceof ApiError && e.status === 401)
+      if (e instanceof ApiError && isSessionInvalid(e.status, e.data)) {
+        status("auth", "登录已失效");
+        await expireSession();
+      } else if (e instanceof ApiError && e.status === 401)
         status("auth", "登录后继续同步");
       else
         status(
