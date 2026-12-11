@@ -32,6 +32,7 @@ import {
 } from "lucide-react";
 import { imageBlob, importImage, saveBody } from "./db";
 import { ask } from "./dialog";
+import { ImeInput } from "./ImeInput";
 import type { LocalRecord, DocNode } from "./types";
 function ImageView({
   node,
@@ -118,11 +119,11 @@ function ImageView({
               }
             />
           </label>
-          <input
+          <ImeInput
             aria-label="图片说明"
             placeholder="图片说明"
             value={node.attrs.alt || ""}
-            onChange={(e) => updateAttributes({ alt: e.target.value })}
+            onCommit={(alt) => updateAttributes({ alt })}
           />
         </div>
       )}

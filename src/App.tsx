@@ -1,3 +1,4 @@
+import { ImeInput } from "./ImeInput";
 import {
   useEffect,
   useMemo,
@@ -144,12 +145,7 @@ function Login({
         )}
         <label>
           账号
-          <input
-            name="username"
-            autoComplete="username"
-            required
-            autoFocus
-          />
+          <input name="username" autoComplete="username" required autoFocus />
         </label>
         <label>
           密码
@@ -803,17 +799,16 @@ export default function App() {
                     </button>
                   )}
                 </div>
-                <input
+                <ImeInput
+                  key={note.id}
                   className="note-title"
                   aria-label="笔记标题"
                   placeholder="未命名笔记"
                   value={note.data.title}
                   disabled={!!note.deleted_at || !editable}
                   maxLength={300}
-                  onChange={(e) =>
-                    void action(() =>
-                      editRecord(note.id, { title: e.target.value }),
-                    )
+                  onCommit={(title) =>
+                    void action(() => editRecord(note.id, { title }))
                   }
                 />
                 <div className="note-properties">
