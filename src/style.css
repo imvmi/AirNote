@@ -1149,100 +1149,74 @@ button.primary:hover {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--fill-2);
-  padding: 30px;
-}
-.login-art {
-  width: 400px;
-  min-height: 520px;
-  background: var(--art-bg);
-  color: var(--art-text-2);
-  padding: 50px;
-  border-radius: 20px 0 0 20px;
-  position: relative;
-  overflow: hidden;
-}
-.login-art h1 {
-  font-weight: 450;
-  line-height: 1.6;
-  font-size: 34px;
-  letter-spacing: 3px;
-  color: var(--art-text);
-  margin: 28px 0 16px;
-}
-.art-lines {
-  position: absolute;
-  right: -85px;
-  bottom: -10px;
-  width: 280px;
-  height: 280px;
-  border: 1px solid var(--art-line);
-  border-radius: 50%;
-  opacity: 0.4;
-}
-.art-lines span {
-  position: absolute;
-  border: 1px solid var(--art-line);
-  border-radius: 50%;
-  inset: 20px;
-}
-.art-lines span:nth-child(2) {
-  inset: 40px;
-}
-.art-lines span:nth-child(3) {
-  inset: 60px;
+  background: var(--bg);
+  padding: 24px;
 }
 .login-form {
-  background: var(--surface);
-  width: 400px;
-  min-height: 520px;
-  padding: 48px;
-  border-radius: 0 20px 20px 0;
+  width: 340px;
+  max-width: 100%;
   position: relative;
+  margin-bottom: 6dvh;
 }
-.login-form .brand {
-  margin-bottom: 32px;
-  gap: 9px;
+.login-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  margin-bottom: 34px;
 }
-.login-form .brand strong {
-  font-size: 20px;
+.login-head .brand-mark {
+  width: 48px;
+  height: 48px;
+  border-radius: 13px;
 }
-.login-form h2 {
-  font-size: 25px;
-  font-weight: 550;
-  margin: 0 0 24px;
+.login-head h1 {
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: 4px;
+  margin: 18px 0 6px;
 }
-.login-form > p {
-  color: var(--text-3);
+.login-head p {
+  margin: 0;
   font-size: 13px;
-  margin: 0 0 28px;
+  letter-spacing: 1px;
+  color: var(--text-3);
 }
 .login-form label {
   display: block;
   font-size: 12px;
-  margin: 18px 0;
-  color: var(--text-2);
+  margin: 0 0 16px;
+  color: var(--text-3);
 }
 .login-form input {
   display: block;
   width: 100%;
-  padding: 11px 12px;
-  margin-top: 8px;
-  border: 1px solid var(--line-2);
-  border-radius: 6px;
-  background: var(--bg-2);
-  font-size: 16px;
+  height: 44px;
+  padding: 0 14px;
+  margin-top: 7px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 15px;
+  outline: none;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+.login-form input:focus {
+  border-color: var(--accent-line);
+  box-shadow: 0 0 0 3px var(--accent-a);
 }
 .login-form > .primary {
   width: 100%;
-  margin-top: 5px;
+  height: 44px;
+  padding: 0;
+  margin-top: 8px;
+  border-radius: 9px;
 }
-.login-form > small {
-  display: block;
-  text-align: center;
-  font-size: 10px;
-  color: var(--text-4);
-  margin-top: 20px;
+.login-form > .primary:disabled {
+  opacity: 0.55;
 }
 .login-form .form-error {
   color: var(--danger);
@@ -1274,8 +1248,20 @@ button.primary:hover {
 }
 .modal-overlay .login-page {
   min-height: 0;
-  padding: 0;
-  border-radius: 20px;
+  padding: 44px 40px 36px;
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: 0 20px 80px var(--shadow-color);
+}
+.modal-overlay .login-form {
+  margin: 0;
+}
+.modal-overlay .login-form input {
+  background: var(--bg-2);
+}
+.modal-overlay .login-form .close {
+  top: -30px;
+  right: -26px;
 }
 .loading {
   height: 100dvh;
@@ -1387,14 +1373,6 @@ button.primary:hover {
   }
   .category-edit {
     opacity: 1;
-  }
-  .login-art {
-    width: 340px;
-    padding: 40px;
-  }
-  .login-form {
-    width: 340px;
-    padding: 40px;
   }
   .toolbar button {
     height: 34px;
@@ -1558,43 +1536,11 @@ button.primary:hover {
     min-width: 250px;
   }
   .login-page {
-    padding: 20px;
-    display: block;
-    min-height: 100dvh;
-    background: var(--fill-2);
+    align-items: flex-start;
+    padding: calc(16dvh + env(safe-area-inset-top)) 28px 28px;
   }
-  .login-art {
-    display: none;
-  }
-  .login-form {
-    width: 100%;
-    max-width: 420px;
-    margin: 10dvh auto 0;
-    border-radius: 15px;
-    padding: 35px 28px;
-    min-height: 500px;
-  }
-  .login-form label {
-    font-size: 14px;
-  }
-  .login-form .primary {
+  .login-form input {
     font-size: 16px;
-    padding: 13px;
-  }
-  .login-form > small {
-    font-size: 12px;
-  }
-  .login-form > p {
-    font-size: 14px;
-  }
-  .modal-overlay .login-page {
-    width: 100%;
-    min-height: 0;
-    background: none;
-  }
-  .modal-overlay .login-form {
-    margin: 0;
-    min-height: 0;
   }
   .trash-banner {
     padding: 12px 20px;

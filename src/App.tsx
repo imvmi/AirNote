@@ -131,19 +131,6 @@ function Login({
   }
   return (
     <div className="login-page">
-      <div className="login-art">
-        <NotebookPen size={42} />
-        <h1>
-          让想法，
-          <br />
-          有处安放。
-        </h1>
-        <div className="art-lines">
-          <span />
-          <span />
-          <span />
-        </div>
-      </div>
       <form className="login-form" onSubmit={submit}>
         {onClose && (
           <button
@@ -155,11 +142,13 @@ function Login({
             <X />
           </button>
         )}
-        <div className="brand">
-          <NotebookPen size={24} />
-          <strong>青笺</strong>
-        </div>
-        <h2>登录</h2>
+        <header className="login-head">
+          <span className="brand-mark">
+            <NotebookPen size={24} />
+          </span>
+          <h1>青笺</h1>
+          <p>让想法，有处安放</p>
+        </header>
         {!configured && (
           <div className="setup-notice" role="alert">
             <strong>尚未设置登录密码</strong>
@@ -191,7 +180,7 @@ function Login({
           </p>
         )}
         <button className="primary" disabled={busy || !configured}>
-          {busy ? "正在登录…" : "进入笔记"}
+          {busy ? "正在登录…" : "登录"}
         </button>
       </form>
     </div>
