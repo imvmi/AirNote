@@ -147,7 +147,6 @@ function Login({
           <input
             name="username"
             autoComplete="username"
-            defaultValue="owner"
             required
             autoFocus
           />
