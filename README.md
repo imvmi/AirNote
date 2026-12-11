@@ -4,8 +4,6 @@
 
 ![桌面界面](docs/screenshots/desktop.png)
 
-![冲突比较](docs/screenshots/conflict-review.png)
-
 ## 当前功能
 
 - 应用内账号密码登录、可撤销会话、限速、同源写入保护。
