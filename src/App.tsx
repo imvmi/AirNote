@@ -276,6 +276,15 @@ export default function App() {
       ? "本机修改待同步"
       : status.message;
   const pendingCount = records.filter(needsSync).length;
+  const brandSync = (
+    <SyncIndicator
+      compact
+      status={status}
+      message={syncMessage}
+      pending={pendingCount}
+      onClick={() => (status.phase === "auth" ? setLogin(true) : void sync())}
+    />
+  );
   const syncIndicator = (
     <SyncIndicator
       status={status}
@@ -602,6 +611,7 @@ export default function App() {
             <NotebookPen size={23} />
           </span>
           <strong>青笺</strong>
+          <span className="brand-sync">{brandSync}</span>
           <button
             className="icon subtle panel-close"
             aria-label="收起导航栏"
@@ -740,7 +750,7 @@ export default function App() {
           </button>
           <div className="list-title">
             <h1>{title}</h1>
-            {syncIndicator}
+            <span className="list-sync">{syncIndicator}</span>
           </div>
           <button
             className="icon"
@@ -1367,13 +1377,16 @@ function syncTime(iso?: string) {
     : `${d.getMonth() + 1}/${d.getDate()} ${hm}`;
 }
 
-/** 列表标题旁的同步状态：图标区分状态，异常时带简短文字，悬停看详情，点击立即同步。 */
+/** 同步状态（「青笺」旁，导航栏看不到时退到列表标题旁或编辑器顶栏）：图标区分状态，异常时带简短文字，悬停看详情，点击立即同步。 */
 function SyncIndicator({
   status,
   message,
   pending,
   onClick,
+  compact,
 }: {
+  /** 只显示图标（待同步时带篇数），文字放进悬停提示，用于「青笺」旁的窄位置。 */
+  compact?: boolean;
   status: SyncState;
   message: string;
   pending: number;
@@ -1407,8 +1420,13 @@ function SyncIndicator({
             ? "同步失败"
             : "";
   // 离线或出错时，顺带显示有几篇还没传上去。
-  const label =
-    base && kind !== "pending" && pending ? `${base} · ${pending}` : base;
+  const label = compact
+    ? kind === "pending"
+      ? base
+      : ""
+    : base && kind !== "pending" && pending
+      ? `${base} · ${pending}`
+      : base;
   const detail = [
     kind === "pending" ? `${pending} 篇笔记的修改待同步` : message,
     pending && kind !== "pending" ? `${pending} 篇待同步` : "",

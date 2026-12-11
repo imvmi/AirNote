@@ -202,7 +202,8 @@ button.primary:hover {
   }
   .app.nav-collapsed .nav-open,
   .app.list-collapsed .workspace .panel-open,
-  .app.list-collapsed .collapsed-sync {
+  .app.nav-collapsed .list-sync,
+  .app.nav-collapsed.list-collapsed .collapsed-sync {
     display: inline-flex;
   }
   .app.nav-collapsed .nav-open {
@@ -502,7 +503,28 @@ button.primary:hover {
 .list-empty > svg {
   color: var(--text-4);
 }
-/* 列表标题旁的同步状态 */
+/* 同步状态：桌面端在「青笺」旁；导航栏收起或手机端时在列表标题旁；两栏都收起时在编辑器顶栏 */
+.brand strong {
+  white-space: nowrap;
+}
+.brand-sync {
+  display: inline-flex;
+  margin-left: -3px;
+}
+.sidebar > .brand {
+  gap: 9px;
+}
+.brand-mark {
+  flex-shrink: 0;
+}
+.list-sync {
+  display: inline-flex;
+}
+@media (min-width: 801px) {
+  .list-sync {
+    display: none;
+  }
+}
 .list-title {
   flex: 1;
   min-width: 0;
