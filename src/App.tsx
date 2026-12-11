@@ -18,6 +18,9 @@ import {
   Tag,
   Settings,
   PanelLeftClose,
+  PanelLeftOpen,
+  Maximize2,
+  Minimize2,
   Menu,
   ChevronLeft,
   RefreshCw,
@@ -67,6 +70,7 @@ import { ConflictReview } from "./ConflictReview";
 import { exportNote } from "./export";
 import { useEditLock } from "./useEditLock";
 import { useSidebarSwipe } from "./useSidebarSwipe";
+import { usePanelLayout, isNarrow } from "./usePanelLayout";
 import { ask, confirmAction } from "./dialog";
 const date = (s: string) =>
   new Date(s).toLocaleDateString("zh-CN", { month: "short", day: "numeric" });
@@ -204,6 +208,14 @@ export default function App() {
   useEffect(() => setVisibleCount(50), [filter, query]);
   const editable = useEditLock(selected);
   useSidebarSwipe(sidebar, setSidebar);
+  const { navCollapsed, setNavCollapsed, focus, setFocus } = usePanelLayout();
+  const openNav = () => {
+    if (isNarrow()) setSidebar(true);
+    else {
+      setFocus(false);
+      setNavCollapsed(false);
+    }
+  };
   const status = useSyncExternalStore(subscribeSync, syncSnapshot);
   const syncMessage =
     status.phase === "idle" && records.some(needsSync)
@@ -432,7 +444,9 @@ export default function App() {
       className={
         "app " +
         (selected ? "has-selection" : "") +
-        (sidebar ? " sidebar-open" : "")
+        (sidebar ? " sidebar-open" : "") +
+        (navCollapsed ? " nav-collapsed" : "") +
+        (focus && selected ? " focus-mode" : "")
       }
     >
       <div
@@ -450,9 +464,12 @@ export default function App() {
             <small>个人笔记空间</small>
           </div>
           <button
-            className="icon subtle mobile-only"
-            aria-label="关闭导航"
-            onClick={() => setSidebar(false)}
+            className="icon subtle nav-close"
+            aria-label="收起导航栏"
+            title="收起导航栏（Ctrl/⌘ + \）"
+            onClick={() =>
+              isNarrow() ? setSidebar(false) : setNavCollapsed(true)
+            }
           >
             <PanelLeftClose size={18} />
           </button>
@@ -586,6 +603,14 @@ export default function App() {
             onClick={() => setSidebar(true)}
           >
             <Menu size={21} />
+          </button>
+          <button
+            className="icon subtle nav-open"
+            aria-label="展开导航栏"
+            title="展开导航栏（Ctrl/⌘ + \）"
+            onClick={openNav}
+          >
+            <PanelLeftOpen size={19} />
           </button>
           <h1>{title}</h1>
           <button
@@ -724,6 +749,16 @@ export default function App() {
               >
                 <ChevronLeft size={20} />
               </button>
+              {focus && (
+                <button
+                  className="icon subtle desktop-only"
+                  aria-label="展开导航栏"
+                  title="展开导航栏"
+                  onClick={openNav}
+                >
+                  <PanelLeftOpen size={19} />
+                </button>
+              )}
               <span className="breadcrumb">
                 <BookOpen size={15} />
                 {notebooks.find((b) => b.id === note.data.notebookId)?.data
@@ -732,6 +767,18 @@ export default function App() {
               </span>
               <div className="note-actions">
                 <span className="save-label">{saveMessage}</span>
+                <button
+                  className="icon desktop-only"
+                  aria-label={focus ? "退出专注模式" : "专注模式"}
+                  title={
+                    focus
+                      ? "退出专注模式（Ctrl/⌘ + Shift + \\）"
+                      : "专注模式：隐藏左侧两栏（Ctrl/⌘ + Shift + \\）"
+                  }
+                  onClick={() => setFocus(!focus)}
+                >
+                  {focus ? <Minimize2 size={18} /> : <Maximize2 size={18} />}
+                </button>
                 <button
                   disabled={!editable || !!note.deleted_at}
                   className={"icon " + (note.data.favorite ? "favorite" : "")}
