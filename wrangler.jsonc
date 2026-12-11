@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "note",
+  "name": "airnote",
   "main": "worker/index.ts",
   "compatibility_date": "2026-12-01",
   // 默认关闭 *.workers.dev 域名和预览地址，只通过自定义域名访问。
@@ -21,12 +21,12 @@
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "note",
+      "database_name": "airnote",
       "migrations_dir": "migrations",
     },
   ],
   "r2_buckets": [
-    { "binding": "IMAGES", "bucket_name": "note" },
+    { "binding": "IMAGES", "bucket_name": "airnote" },
   ],
   "observability": { "enabled": true, "logs": { "invocation_logs": false } },
 }
