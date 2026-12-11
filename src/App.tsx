@@ -351,6 +351,8 @@ export default function App() {
     setFilter(f);
     setSidebar(false);
     setSelected(null);
+    // 笔记列表被折叠时，切换笔记本/标签等应直接看到对应笔记，所以自动展开
+    setListCollapsed(false);
   };
   async function newNote() {
     try {
