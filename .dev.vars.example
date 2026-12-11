@@ -1,0 +1,2 @@
+# 本地开发用的登录密码；一键部署时 Cloudflare 会按此文件提示填写 Secret
+AUTH_PASSWORD="change-me-to-a-long-random-password"

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>青笺 · 修复应用缓存</title
+  ><style>
+    body {
+      font: 16px/1.8 system-ui;
+      max-width: 500px;
+      margin: 15vh auto;
+      padding: 24px;
+      color: #294a38;
+    }
+    button {
+      font: inherit;
+      background: #294a38;
+      color: white;
+      border: 0;
+      border-radius: 8px;
+      padding: 12px 24px;
+      cursor: pointer;
+    }
+  </style>
+  <h1>修复应用缓存</h1>
+  <p>
+    如果更新后页面无法打开，可以重新下载应用资源。笔记、草稿和本地图片会保留。
+  </p>
+  <button id="repair">清理应用资源并重新打开</button>
+  <p id="status"></p>
+  <p>
+    <a href="/">重新打开应用</a> · 若仍无法打开，请关闭其他青笺标签页后重试。
+  </p>
+  <script>
+    document.getElementById("repair").onclick = async () => {
+      try {
+        document.getElementById("status").textContent = "正在修复…";
+        setTimeout(() => {
+          document.getElementById("status").textContent =
+            "如果仍停留在此页，请点击下方“重新打开应用”。笔记和草稿会保留。";
+        }, 5000);
+        for (const r of await navigator.serviceWorker.getRegistrations())
+          await r.unregister();
+        for (const k of await caches.keys())
+          if (k.startsWith("qingjian-shell-")) await caches.delete(k);
+        location.replace("/");
+      } catch {
+        document.getElementById("status").textContent =
+          "修复失败，请关闭其他笔记标签页后重试。";
+      }
+    };
+  </script>
+</html>

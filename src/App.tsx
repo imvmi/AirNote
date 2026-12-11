@@ -1,0 +1,1104 @@
+import {
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+  type FormEvent,
+} from "react";
+import { useLiveQuery } from "dexie-react-hooks";
+import {
+  NotebookPen,
+  Plus,
+  Search,
+  BookOpen,
+  Star,
+  Trash2,
+  Tag,
+  Settings,
+  PanelLeftClose,
+  Menu,
+  ChevronLeft,
+  RefreshCw,
+  Cloud,
+  CloudOff,
+  LogOut,
+  MoreHorizontal,
+  History,
+  Download,
+  Pin,
+  FileText,
+  X,
+  Check,
+  FolderOpen,
+  AlertCircle,
+  ArrowUpRight,
+} from "lucide-react";
+import {
+  db,
+  createRecord,
+  editRecord,
+  getMeta,
+  setMeta,
+  imageBlob,
+} from "./db";
+import { api, sync, startSync, subscribeSync, syncSnapshot } from "./sync";
+import {
+  assetIds,
+  textOf,
+  normalized,
+  type LocalRecord,
+  type RecordItem,
+} from "./types";
+import { NoteEditor } from "./Editor";
+import { ConflictReview } from "./ConflictReview";
+import { exportNote } from "./export";
+import { useEditLock } from "./useEditLock";
+import { ask, confirmAction } from "./dialog";
+const date = (s: string) =>
+  new Date(s).toLocaleDateString("zh-CN", { month: "short", day: "numeric" });
+function Login({
+  onSuccess,
+  onClose,
+}: {
+  onSuccess: () => void;
+  onClose?: () => void;
+}) {
+  const [error, setError] = useState(""),
+    [busy, setBusy] = useState(false),
+    [configured, setConfigured] = useState(true);
+  useEffect(() => {
+    api("/status")
+      .then((d) => setConfigured(d.configured !== false))
+      .catch(() => {});
+  }, []);
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const d = new FormData(e.currentTarget);
+      await api("/login", {
+        method: "POST",
+        body: JSON.stringify({
+          username: d.get("username"),
+          password: d.get("password"),
+        }),
+      });
+      await setMeta("signedIn", true);
+      onSuccess();
+      void sync();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "登录失败");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="login-page">
+      <div className="login-art">
+        <NotebookPen size={42} />
+        <h1>
+          让想法，
+          <br />
+          有处安放。
+        </h1>
+        <p>
+          一页笔记，一点灵感。
+          <br />
+          随时记录，慢慢整理。
+        </p>
+        <div className="art-lines">
+          <span />
+          <span />
+          <span />
+        </div>
+        <small>青笺 · YOUR PERSONAL NOTEBOOK</small>
+      </div>
+      <form className="login-form" onSubmit={submit}>
+        {onClose && (
+          <button
+            type="button"
+            className="close"
+            aria-label="关闭登录"
+            onClick={onClose}
+          >
+            <X />
+          </button>
+        )}
+        <div className="brand">
+          <NotebookPen size={24} />
+          <strong>青笺</strong>
+        </div>
+        <h2>欢迎回来</h2>
+        <p>登录你的个人笔记空间</p>
+        {!configured && (
+          <div className="setup-notice" role="alert">
+            <strong>尚未设置登录密码</strong>
+            <span>
+              请到 Cloudflare 控制台，打开此 Worker 的“设置 →
+              变量和机密”，添加类型为 Secret（密钥）的{" "}
+              <code>AUTH_PASSWORD</code>
+              ，值为你的登录密码，保存后刷新本页。默认账号为 <code>owner</code>
+              ，可添加文本变量 <code>AUTH_USERNAME</code> 修改。
+            </span>
+          </div>
+        )}
+        <label>
+          账号
+          <input
+            name="username"
+            autoComplete="username"
+            defaultValue="owner"
+            required
+            autoFocus
+          />
+        </label>
+        <label>
+          密码
+          <input
+            name="password"
+            type="password"
+            autoComplete="current-password"
+            required
+          />
+        </label>
+        {error && (
+          <p className="form-error" role="alert">
+            {error}
+          </p>
+        )}
+        <button className="primary" disabled={busy || !configured}>
+          {busy ? "正在登录…" : "进入笔记"}
+        </button>
+        <small>仅供个人使用 · 不开放注册</small>
+      </form>
+    </div>
+  );
+}
+export default function App() {
+  const records = useLiveQuery(() => db.records.toArray(), []) || [];
+  const [ready, setReady] = useState(false),
+    [signed, setSigned] = useState(false),
+    [login, setLogin] = useState(false);
+  const [filter, setFilter] = useState("all"),
+    [query, setQuery] = useState(""),
+    [selected, setSelected] = useState<string | null>(null),
+    [sidebar, setSidebar] = useState(false),
+    [settings, setSettings] = useState(false),
+    [history, setHistory] = useState<RecordItem[] | null>(null),
+    [menu, setMenu] = useState(false),
+    [saving, setSaving] = useState<"saving" | "saved" | "error">("saved"),
+    [toast, setToast] = useState(""),
+    [pinned, setPinned] = useState(false),
+    [update, setUpdate] = useState<ServiceWorkerRegistration | null>(null);
+  const [visibleCount, setVisibleCount] = useState(50);
+  const [comparing, setComparing] = useState(false);
+  useEffect(() => setVisibleCount(50), [filter, query]);
+  const editable = useEditLock(selected);
+  const status = useSyncExternalStore(subscribeSync, syncSnapshot);
+  const syncMessage =
+    status.phase === "idle" && records.some((r) => r.dirty)
+      ? "本机修改待同步"
+      : status.message;
+  const notify = (s: string) => setToast(s);
+  useEffect(() => {
+    void getMeta("signedIn", false).then((s) => {
+      setSigned(s);
+      setReady(true);
+    });
+    const f = (e: Event) => setUpdate((e as CustomEvent).detail);
+    window.addEventListener("sw-update", f);
+    return () => window.removeEventListener("sw-update", f);
+  }, []);
+  useEffect(() => {
+    if (signed) return startSync();
+  }, [signed]);
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(""), 6000);
+    return () => clearTimeout(t);
+  }, [toast]);
+  useEffect(() => {
+    let active = true;
+    setMenu(false);
+    setComparing(false);
+    setHistory(null);
+    setPinned(false);
+    void getMeta("pin:" + selected, false).then((p) => {
+      if (active) setPinned(p);
+    });
+    return () => {
+      active = false;
+    };
+  }, [selected]);
+  const notes = records.filter((r) => r.kind === "note");
+  const notebooks = records.filter(
+    (r) => r.kind === "notebook" && !r.deleted_at,
+  );
+  const tags = records.filter((r) => r.kind === "tag" && !r.deleted_at);
+  const cachedAssets =
+    useLiveQuery(() => db.assets.toCollection().primaryKeys(), []) || [];
+  const active = notes.filter((r) => !r.deleted_at);
+  const note = notes.find((r) => r.id === selected);
+  const saveMessage =
+    saving === "saving"
+      ? "保存中…"
+      : saving === "error"
+        ? "本机保存失败"
+        : note?.error
+          ? "同步失败"
+          : note?.dirty
+            ? "已保存到本机"
+            : "已同步";
+  const offlineReady =
+    pinned &&
+    !!note &&
+    assetIds(note.data.body).every((id) => cachedAssets.includes(id));
+  const filtered = useMemo(
+    () =>
+      notes
+        .filter((n) => {
+          if (filter === "trash" ? !n.deleted_at : !!n.deleted_at) return false;
+          if (filter === "favorite" && !n.data.favorite) return false;
+          if (
+            filter.startsWith("book:") &&
+            (n.data.notebookId || "inbox") !== filter.slice(5)
+          )
+            return false;
+          if (
+            filter.startsWith("tag:") &&
+            !n.data.tags?.includes(filter.slice(4))
+          )
+            return false;
+          return (
+            !query ||
+            normalized(n.data.title + " " + textOf(n.data.body)).includes(
+              normalized(query),
+            )
+          );
+        })
+        .sort((a, b) => {
+          const aMatch =
+              query && normalized(a.data.title).includes(normalized(query)),
+            bMatch =
+              query && normalized(b.data.title).includes(normalized(query));
+          return (
+            Number(bMatch) - Number(aMatch) ||
+            b.updated_at.localeCompare(a.updated_at)
+          );
+        }),
+    [records, filter, query],
+  );
+  const title =
+    filter === "all"
+      ? "所有笔记"
+      : filter === "favorite"
+        ? "收藏"
+        : filter === "trash"
+          ? "回收站"
+          : filter === "book:inbox"
+            ? "收件箱"
+            : records.find((r) => r.id === filter.split(":")[1])?.data.title ||
+              "笔记";
+  const chooseFilter = (f: string) => {
+    setFilter(f);
+    setSidebar(false);
+    setSelected(null);
+  };
+  async function newNote() {
+    try {
+      const id = await createRecord("note", {
+        notebookId: filter.startsWith("book:") ? filter.slice(5) : "inbox",
+        tags: filter.startsWith("tag:") ? [filter.slice(4)] : [],
+      });
+      setSelected(id);
+      if (filter === "trash") setFilter("all");
+      setSidebar(false);
+    } catch (e) {
+      notify("创建失败：" + String(e));
+    }
+  }
+  async function category(kind: "notebook" | "tag") {
+    const name = await ask(kind === "notebook" ? "新笔记本名称" : "新标签名称");
+    if (name?.trim()) {
+      try {
+        const id = await createRecord(kind, { title: name.trim() });
+        chooseFilter((kind === "notebook" ? "book:" : "tag:") + id);
+      } catch (e) {
+        notify(String(e));
+      }
+    }
+  }
+  async function manageCategory(r: LocalRecord) {
+    const name = await ask("修改名称，留空可删除", r.data.title);
+    if (name === null) return;
+    try {
+      if (!name.trim()) {
+        if (!(await confirmAction("删除该分类？笔记内容会保留。"))) return;
+        if (r.kind === "notebook") {
+          for (const n of notes.filter((n) => n.data.notebookId === r.id))
+            await editRecord(n.id, { notebookId: "inbox" });
+        } else {
+          for (const n of notes.filter((n) => n.data.tags?.includes(r.id)))
+            await editRecord(n.id, {
+              tags: n.data.tags!.filter((t) => t !== r.id),
+            });
+        }
+        await editRecord(r.id, {}, true);
+        chooseFilter("all");
+      } else await editRecord(r.id, { title: name.trim() });
+    } catch (e) {
+      notify(String(e));
+    }
+  }
+  async function action(fn: () => Promise<unknown>) {
+    try {
+      await fn();
+    } catch (e) {
+      notify(e instanceof Error ? e.message : "操作失败");
+    }
+  }
+  async function pin() {
+    if (!note) return;
+    notify("正在保存离线图片…");
+    await action(async () => {
+      for (const id of assetIds(note.data.body)) await imageBlob(id);
+      await setMeta("pin:" + note.id, true);
+      setPinned(true);
+      notify("本篇正文和图片已可离线使用");
+    });
+  }
+  async function loadHistory() {
+    if (!note) return;
+    await action(async () => {
+      const d = await api("/history/" + note.id);
+      setHistory(d.revisions);
+      setMenu(false);
+    });
+  }
+  async function logout() {
+    const dirty = records.some((r) => r.dirty);
+    if (
+      dirty &&
+      !(await confirmAction("还有未同步内容。退出后将保留本机草稿，确定退出？"))
+    )
+      return;
+    const clear =
+      !dirty &&
+      (await confirmAction(
+        "是否同时清除本机笔记和图片缓存？取消则保留以供下次使用。",
+      ));
+    try {
+      await api("/logout", { method: "POST", body: "{}" });
+    } catch {
+      notify("网络不可用，服务器会话将在到期后失效");
+    }
+    if (clear)
+      await db.transaction("rw", db.records, db.assets, db.meta, async () => {
+        await db.records.clear();
+        await db.assets.clear();
+        await db.meta.clear();
+      });
+    await setMeta("signedIn", false);
+    setSigned(false);
+    setSettings(false);
+    setSelected(null);
+  }
+  if (!ready) return <div className="loading">正在打开青笺…</div>;
+  if (!signed) return <Login onSuccess={() => setSigned(true)} />;
+  return (
+    <div
+      className={
+        "app " +
+        (selected ? "has-selection" : "") +
+        (sidebar ? " sidebar-open" : "")
+      }
+    >
+      {sidebar && (
+        <div className="sidebar-scrim" onClick={() => setSidebar(false)} />
+      )}
+      <aside className="sidebar">
+        <div className="brand">
+          <span className="brand-mark">
+            <NotebookPen size={23} />
+          </span>
+          <div>
+            <strong>青笺</strong>
+            <small>个人笔记空间</small>
+          </div>
+          <button
+            className="icon subtle mobile-only"
+            aria-label="关闭导航"
+            onClick={() => setSidebar(false)}
+          >
+            <PanelLeftClose size={18} />
+          </button>
+        </div>
+        <button className="new-note primary" onClick={() => void newNote()}>
+          <Plus size={18} />
+          新建笔记
+        </button>
+        <nav>
+          <button
+            className={filter === "all" ? "nav-item active" : "nav-item"}
+            onClick={() => chooseFilter("all")}
+          >
+            <FileText size={18} />
+            所有笔记<span>{active.length}</span>
+          </button>
+          <button
+            className={filter === "favorite" ? "nav-item active" : "nav-item"}
+            onClick={() => chooseFilter("favorite")}
+          >
+            <Star size={18} />
+            收藏
+            <span>{active.filter((n) => n.data.favorite).length || ""}</span>
+          </button>
+        </nav>
+        <div className="section-label">
+          笔记本
+          <button
+            aria-label="新建笔记本"
+            onClick={() => void category("notebook")}
+          >
+            <Plus size={16} />
+          </button>
+        </div>
+        <nav className="book-nav">
+          <button
+            className={filter === "book:inbox" ? "nav-item active" : "nav-item"}
+            onClick={() => chooseFilter("book:inbox")}
+          >
+            <BookOpen size={17} />
+            收件箱
+            <span>
+              {active.filter(
+                (n) => !n.data.notebookId || n.data.notebookId === "inbox",
+              ).length || ""}
+            </span>
+          </button>
+          {notebooks.map((b) => (
+            <div className="category-row" key={b.id}>
+              <button
+                className={
+                  filter === "book:" + b.id ? "nav-item active" : "nav-item"
+                }
+                onClick={() => chooseFilter("book:" + b.id)}
+              >
+                <BookOpen size={17} />
+                <span className="category-name">{b.data.title}</span>
+                <span>
+                  {active.filter((n) => n.data.notebookId === b.id).length ||
+                    ""}
+                </span>
+              </button>
+              <button
+                className="category-edit"
+                aria-label={"管理笔记本 " + b.data.title}
+                onClick={() => void manageCategory(b)}
+              >
+                <MoreHorizontal size={14} />
+              </button>
+            </div>
+          ))}
+        </nav>
+        <div className="section-label">
+          标签
+          <button aria-label="新建标签" onClick={() => void category("tag")}>
+            <Plus size={16} />
+          </button>
+        </div>
+        <nav className="tags-nav">
+          {tags.length ? (
+            tags.map((t) => (
+              <div className="category-row" key={t.id}>
+                <button
+                  className={
+                    filter === "tag:" + t.id ? "nav-item active" : "nav-item"
+                  }
+                  onClick={() => chooseFilter("tag:" + t.id)}
+                >
+                  <Tag size={15} />
+                  <span className="category-name">{t.data.title}</span>
+                </button>
+                <button
+                  className="category-edit"
+                  aria-label={"管理标签 " + t.data.title}
+                  onClick={() => void manageCategory(t)}
+                >
+                  <MoreHorizontal size={14} />
+                </button>
+              </div>
+            ))
+          ) : (
+            <p className="nav-empty">用标签串联灵感</p>
+          )}
+        </nav>
+        <div className="sidebar-bottom">
+          <button
+            className={filter === "trash" ? "nav-item active" : "nav-item"}
+            onClick={() => chooseFilter("trash")}
+          >
+            <Trash2 size={17} />
+            回收站<span>{notes.filter((n) => n.deleted_at).length || ""}</span>
+          </button>
+          <button className="nav-item" onClick={() => setSettings(true)}>
+            <Settings size={17} />
+            设置
+          </button>
+          <div className="profile">
+            <span>我</span>
+            <div>
+              <strong>我的空间</strong>
+              <small>私有 · 仅自己可见</small>
+            </div>
+          </div>
+        </div>
+      </aside>
+      <section className="note-list">
+        <div className="list-heading">
+          <button
+            className="icon mobile-only"
+            aria-label="打开导航"
+            onClick={() => setSidebar(true)}
+          >
+            <Menu size={21} />
+          </button>
+          <h1>{title}</h1>
+          <button
+            className="icon"
+            aria-label="新建笔记"
+            title="新建笔记"
+            onClick={() => void newNote()}
+          >
+            <Plus size={20} />
+          </button>
+        </div>
+        <div className="search">
+          <Search size={17} />
+          <input
+            aria-label="搜索笔记"
+            placeholder="搜索笔记…"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          {query && (
+            <button aria-label="清除搜索" onClick={() => setQuery("")}>
+              <X size={14} />
+            </button>
+          )}
+        </div>
+        <div className="list-caption">
+          <span>{filtered.length} 篇笔记</span>
+          <span>最近修改</span>
+        </div>
+        <div className="cards">
+          {filtered.slice(0, visibleCount).map((n) => (
+            <button
+              className={"note-card " + (selected === n.id ? "selected" : "")}
+              key={n.id}
+              onClick={() => setSelected(n.id)}
+            >
+              <div className="card-title">
+                <strong>{n.data.title || "未命名笔记"}</strong>
+                {n.data.favorite && <Star size={13} fill="currentColor" />}
+              </div>
+              <p>{textOf(n.data.body).trim() || "还没有内容，开始记录吧"}</p>
+              <div className="card-meta">
+                <time>{date(n.updated_at)}</time>
+                {n.data.conflictOf ? (
+                  <span className="conflict-label">冲突副本</span>
+                ) : n.dirty ? (
+                  <span className={n.error ? "error-text" : "pending"}>
+                    {n.error ? "同步失败" : "待同步"}
+                  </span>
+                ) : (
+                  <span>
+                    {assetIds(n.data.body).length > 0 ? "含图片" : ""}
+                  </span>
+                )}
+              </div>
+            </button>
+          ))}
+          {filtered.length > visibleCount && (
+            <button
+              className="load-more"
+              onClick={() => setVisibleCount((n) => n + 50)}
+            >
+              加载更多（还有 {filtered.length - visibleCount} 篇）
+            </button>
+          )}
+          {!filtered.length && (
+            <div className="list-empty">
+              <FolderOpen size={28} />
+              <p>{query ? "没有找到相关笔记" : "这里还没有笔记"}</p>
+              {!query && filter !== "trash" && (
+                <button onClick={() => void newNote()}>写下第一篇</button>
+              )}
+            </div>
+          )}
+        </div>
+        <button
+          className={"sync-bar " + status.phase}
+          onClick={() =>
+            status.phase === "auth" ? setLogin(true) : void sync()
+          }
+        >
+          <span>
+            {status.phase === "offline" ? (
+              <CloudOff size={15} />
+            ) : status.phase === "error" || status.phase === "auth" ? (
+              <AlertCircle size={15} />
+            ) : status.phase === "syncing" ? (
+              <RefreshCw size={15} className="spinning" />
+            ) : (
+              <Cloud size={15} />
+            )}
+          </span>
+          <span>{syncMessage}</span>
+          <RefreshCw size={13} />
+        </button>
+      </section>
+      <main className="workspace">
+        {note ? (
+          <>
+            <header className="note-topbar">
+              <button
+                className="icon mobile-only"
+                aria-label="返回笔记列表"
+                onClick={() => setSelected(null)}
+              >
+                <ChevronLeft size={20} />
+              </button>
+              <span className="breadcrumb">
+                <BookOpen size={15} />
+                {notebooks.find((b) => b.id === note.data.notebookId)?.data
+                  .title || "收件箱"}
+                <span>/</span>笔记
+              </span>
+              <div className="note-actions">
+                <span className="save-label">{saveMessage}</span>
+                <button
+                  disabled={!editable || !!note.deleted_at}
+                  className={"icon " + (note.data.favorite ? "favorite" : "")}
+                  aria-label={note.data.favorite ? "取消收藏" : "收藏笔记"}
+                  onClick={() =>
+                    void action(() =>
+                      editRecord(note.id, { favorite: !note.data.favorite }),
+                    )
+                  }
+                >
+                  <Star
+                    size={18}
+                    fill={note.data.favorite ? "currentColor" : "none"}
+                  />
+                </button>
+                <button
+                  className="icon"
+                  aria-label="笔记菜单"
+                  onClick={() => setMenu(!menu)}
+                >
+                  <MoreHorizontal size={21} />
+                </button>
+              </div>
+              {menu && (
+                <div className="dropdown">
+                  <button onClick={() => void loadHistory()}>
+                    <History size={16} />
+                    历史版本
+                  </button>
+                  <button
+                    onClick={() => {
+                      setMenu(false);
+                      void pin();
+                    }}
+                  >
+                    <Pin size={16} />
+                    {offlineReady ? "重新缓存离线图片" : "设为离线可用"}
+                  </button>
+                  <button
+                    onClick={() => void action(() => exportNote(note, "html"))}
+                  >
+                    <Download size={16} />
+                    导出 HTML（含图片）
+                  </button>
+                  <button
+                    onClick={() => {
+                      notify(
+                        "Markdown 的图片链接需登录本站，完整图片请导出 HTML",
+                      );
+                      void action(() => exportNote(note, "md"));
+                    }}
+                  >
+                    <Download size={16} />
+                    导出 Markdown
+                  </button>
+                  <button
+                    onClick={() => void action(() => exportNote(note, "json"))}
+                  >
+                    <Download size={16} />
+                    导出当前草稿 JSON
+                  </button>
+                  <button
+                    disabled={!editable}
+                    className="danger"
+                    onClick={async () => {
+                      if (
+                        await confirmAction(
+                          note.deleted_at
+                            ? "恢复这篇笔记？"
+                            : "将笔记移入回收站？",
+                        )
+                      )
+                        void action(() =>
+                          editRecord(note.id, {}, !note.deleted_at),
+                        );
+                      setMenu(false);
+                    }}
+                  >
+                    <Trash2 size={16} />
+                    {note.deleted_at ? "恢复笔记" : "移入回收站"}
+                  </button>
+                </div>
+              )}
+            </header>
+            {note.deleted_at ? (
+              <div className="trash-banner">
+                <Trash2 size={17} />
+                <span>这篇笔记已移入回收站</span>
+                <button
+                  disabled={!editable}
+                  onClick={() =>
+                    void action(() => editRecord(note.id, {}, false))
+                  }
+                >
+                  恢复笔记
+                </button>
+              </div>
+            ) : null}
+            <div className="document-scroll">
+              <div className="document">
+                <div className="doc-meta">
+                  <span>{date(note.updated_at)}</span>
+                  {offlineReady && (
+                    <span>
+                      <Pin size={12} />
+                      离线可用
+                    </span>
+                  )}
+                  {note.data.conflictOf && (
+                    <span className="conflict-label">
+                      冲突副本 · 原内容已保留
+                      <button
+                        onClick={() => setSelected(note.data.conflictOf!)}
+                      >
+                        查看原笔记
+                      </button>
+                    </span>
+                  )}
+                  {note.data.conflictOf && !note.deleted_at && (
+                    <button
+                      className="compare-button"
+                      onClick={() => setComparing(true)}
+                    >
+                      比较并处理冲突
+                    </button>
+                  )}
+                </div>
+                <input
+                  className="note-title"
+                  aria-label="笔记标题"
+                  placeholder="未命名笔记"
+                  value={note.data.title}
+                  disabled={!!note.deleted_at || !editable}
+                  maxLength={300}
+                  onChange={(e) =>
+                    void action(() =>
+                      editRecord(note.id, { title: e.target.value }),
+                    )
+                  }
+                />
+                <div className="note-properties">
+                  <select
+                    disabled={!editable || !!note.deleted_at}
+                    aria-label="所属笔记本"
+                    value={note.data.notebookId || "inbox"}
+                    onChange={(e) =>
+                      void action(() =>
+                        editRecord(note.id, { notebookId: e.target.value }),
+                      )
+                    }
+                  >
+                    <option value="inbox">收件箱</option>
+                    {notebooks.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.data.title}
+                      </option>
+                    ))}
+                  </select>
+                  {note.data.tags?.map((id) => {
+                    const t = tags.find((t) => t.id === id);
+                    return t ? (
+                      <button
+                        className="tag-chip"
+                        disabled={!editable || !!note.deleted_at}
+                        key={id}
+                        title="移除标签"
+                        onClick={() =>
+                          void action(() =>
+                            editRecord(note.id, {
+                              tags: note.data.tags!.filter((t) => t !== id),
+                            }),
+                          )
+                        }
+                      >
+                        # {t.data.title}
+                        <X size={11} />
+                      </button>
+                    ) : null;
+                  })}
+                  <select
+                    disabled={!editable || !!note.deleted_at}
+                    aria-label="添加标签"
+                    value=""
+                    onChange={(e) => {
+                      if (e.target.value)
+                        void action(() =>
+                          editRecord(note.id, {
+                            tags: [...(note.data.tags || []), e.target.value],
+                          }),
+                        );
+                    }}
+                  >
+                    <option value="">＋ 添加标签</option>
+                    {tags
+                      .filter((t) => !note.data.tags?.includes(t.id))
+                      .map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.data.title}
+                        </option>
+                      ))}
+                  </select>
+                </div>
+                {!editable ? (
+                  <div className="edit-lock">
+                    <p>这篇笔记正在另一个标签页中编辑。</p>
+                    <p>关闭那里的笔记后，此处会自动允许编辑。</p>
+                    <div className="deleted-content">
+                      {textOf(note.data.body)}
+                    </div>
+                  </div>
+                ) : note.deleted_at ? (
+                  <div className="deleted-content">
+                    {textOf(note.data.body)}
+                  </div>
+                ) : (
+                  <NoteEditor
+                    key={note.id}
+                    note={note}
+                    onError={notify}
+                    onSaving={setSaving}
+                    onConflict={setSelected}
+                  />
+                )}
+              </div>
+            </div>
+            <footer className="document-footer">
+              <span>
+                {textOf(note.data.body)
+                  .replace(/\s/g, "")
+                  .length.toLocaleString()}{" "}
+                字 · {assetIds(note.data.body).length} 张图片 · {saveMessage}
+              </span>
+              <span>记录，让想法生长</span>
+            </footer>
+          </>
+        ) : (
+          <div className="workspace-empty">
+            <div className="empty-icon">
+              <NotebookPen size={42} strokeWidth={1.3} />
+            </div>
+            <p className="eyebrow">留一点空间，给新的想法</p>
+            <h2>从一页空白开始</h2>
+            <p>
+              随手记下灵感、日常与值得珍藏的事。
+              <br />
+              你的笔记，会在这里慢慢生长。
+            </p>
+            <button className="primary" onClick={() => void newNote()}>
+              <Plus size={17} />
+              写一篇笔记
+            </button>
+            <small>富文本编辑 · 图片记录 · 离线保存</small>
+          </div>
+        )}
+      </main>
+      {comparing && note?.data.conflictOf && (
+        <ConflictReview
+          copy={note}
+          original={notes.find((n) => n.id === note.data.conflictOf)}
+          canEdit={editable && saving === "saved"}
+          onClose={() => setComparing(false)}
+          onResolved={(id) => {
+            setComparing(false);
+            setSelected(id);
+            notify("冲突已处理，等待同步。副本保留在回收站。");
+          }}
+          onError={notify}
+        />
+      )}
+      {toast && (
+        <div className="toast" role="status">
+          {toast}
+          <button aria-label="关闭提示" onClick={() => setToast("")}>
+            <X size={16} />
+          </button>
+        </div>
+      )}
+      {login && (
+        <div className="modal-overlay">
+          <Login
+            onSuccess={() => setLogin(false)}
+            onClose={() => setLogin(false)}
+          />
+        </div>
+      )}
+      {history && note && (
+        <div className="modal-overlay">
+          <section
+            className="modal history-modal"
+            role="dialog"
+            aria-label="历史版本"
+          >
+            <header>
+              <h2>历史版本</h2>
+              <button
+                aria-label="关闭历史版本"
+                onClick={() => setHistory(null)}
+              >
+                <X />
+              </button>
+            </header>
+            <p>恢复会创建一个新版本，当前内容仍保留在历史中。</p>
+            <div className="history-list">
+              {history.length ? (
+                history.map((h) => (
+                  <article key={h.version}>
+                    <div>
+                      <strong>版本 {h.version}</strong>
+                      <time>
+                        {new Date(h.updated_at).toLocaleString("zh-CN")}
+                      </time>
+                    </div>
+                    <h3>{h.data.title || "未命名笔记"}</h3>
+                    <p>{textOf(h.data.body).slice(0, 250) || "空白笔记"}</p>
+                    <button
+                      disabled={!editable}
+                      onClick={async () => {
+                        if (await confirmAction("恢复到此版本？"))
+                          void action(async () => {
+                            await editRecord(note.id, h.data, false);
+                            setHistory(null);
+                            notify("已恢复，等待同步");
+                          });
+                      }}
+                    >
+                      恢复此版本
+                    </button>
+                  </article>
+                ))
+              ) : (
+                <p>同步后即可查看历史版本。</p>
+              )}
+            </div>
+          </section>
+        </div>
+      )}
+      {settings && (
+        <div className="modal-overlay">
+          <section className="modal" role="dialog" aria-label="设置">
+            <header>
+              <h2>空间设置</h2>
+              <button aria-label="关闭设置" onClick={() => setSettings(false)}>
+                <X />
+              </button>
+            </header>
+            <div className="settings-row">
+              <div>
+                <strong>本机存储</strong>
+                <p>笔记正文自动缓存，图片在查看后可离线使用。</p>
+              </div>
+              <button
+                onClick={() =>
+                  void action(async () => {
+                    const estimate = await navigator.storage.estimate();
+                    const persistent = await navigator.storage.persist();
+                    notify(
+                      `本机占用 ${((estimate.usage || 0) / 1048576).toFixed(1)} MB · ${persistent ? "已获持久存储权限" : "浏览器未授予持久存储权限"}`,
+                    );
+                  })
+                }
+              >
+                查看与保留
+              </button>
+            </div>
+            <div className="settings-row">
+              <div>
+                <strong>同步</strong>
+                <p>{syncMessage}</p>
+              </div>
+              <button onClick={() => void sync()}>立即同步</button>
+            </div>
+            <div className="settings-row">
+              <div>
+                <strong>图片用量</strong>
+                <p>图片使用私有存储，仅登录后可访问。</p>
+              </div>
+              <button
+                onClick={() =>
+                  void action(async () => {
+                    const d = await api("/usage");
+                    notify(
+                      `${d.images.count} 张图片 · ${(d.images.bytes / 1048576).toFixed(1)} MB`,
+                    );
+                  })
+                }
+              >
+                查看
+              </button>
+            </div>
+            <div className="settings-note">
+              当前版本提供历史版本和回收站，暂不提供完整备份。账号密码通过服务端配置管理。
+            </div>
+            <button className="logout" onClick={() => void logout()}>
+              <LogOut size={16} />
+              退出登录
+            </button>
+          </section>
+        </div>
+      )}
+      {update && (
+        <div className="update-banner">
+          <span>新版本已就绪，保存完成后可刷新</span>
+          <button
+            onClick={() => {
+              if (saving !== "saved") {
+                notify(
+                  saving === "error"
+                    ? "本机保存失败，请先复制正文保留"
+                    : "请等待本机保存完成",
+                );
+                return;
+              }
+              update.waiting?.postMessage({ type: "SKIP_WAITING" });
+            }}
+          >
+            刷新更新
+          </button>
+          <button aria-label="稍后更新" onClick={() => setUpdate(null)}>
+            <X size={15} />
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}

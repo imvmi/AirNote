@@ -1,0 +1,27 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "personal-note",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"],
+  },
+  // 保留在 Cloudflare 控制台中添加的变量（如 AUTH_USERNAME），重新部署不会覆盖。
+  "keep_vars": true,
+  // 不写 database_id：首次 `wrangler deploy` 会自动在你的账户中创建 D1 数据库和 R2 存储桶并绑定。
+  // 表结构由 Worker 在首次请求时自动初始化，无需手动执行 SQL。
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "personal-note",
+      "migrations_dir": "migrations",
+    },
+  ],
+  "r2_buckets": [
+    { "binding": "IMAGES", "bucket_name": "personal-note-images" },
+  ],
+  "observability": { "enabled": true, "logs": { "invocation_logs": false } },
+}
