@@ -158,12 +158,23 @@ export async function sync() {
   });
   return running;
 }
-/** 彻底删除回收站里的笔记，并清理这些笔记独占的本机图片缓存。返回删除篇数。 */
-export async function emptyTrash(): Promise<number> {
-  if (!navigator.onLine) throw Error("清空回收站需要联网");
+/** 彻底删除回收站里的全部笔记。返回删除篇数。 */
+export function emptyTrash(): Promise<number> {
+  return purgeTrashed();
+}
+/** 彻底删除回收站里的某一篇笔记。返回删除篇数（0 表示期间已被恢复或已不存在）。 */
+export function purgeNote(id: string): Promise<number> {
+  return purgeTrashed(id);
+}
+/** 彻底删除回收站里的笔记（指定 id 时只删这一篇），并清理这些笔记独占的本机图片缓存。 */
+async function purgeTrashed(only?: string): Promise<number> {
+  if (!navigator.onLine) throw Error("彻底删除需要联网");
   await sync();
   const trashed = (await db.records.toArray()).filter(
-    (r) => r.kind === "note" && r.deleted_at,
+    (r) =>
+      r.kind === "note" &&
+      r.deleted_at &&
+      (only === undefined || r.id === only),
   );
   if (trashed.some((r) => r.dirty)) throw Error("还有未同步的修改，请稍后重试");
   let count = 0;
