@@ -172,8 +172,10 @@ async function route(req: Request, env: Env): Promise<Response> {
       Number(url.searchParams.get("until")) || latest!.seq,
       latest!.seq,
     );
+    // 同一条记录在本次同步范围内改过多次时，只发最后一个版本；中间版本对客户端没有用，
+    // 却会让首次同步的下载量随编辑次数成倍增长。
     const result = await env.DB.prepare(
-      "SELECT * FROM changes WHERE seq>? AND seq<=? ORDER BY seq LIMIT 100",
+      "SELECT * FROM changes c WHERE c.seq>?1 AND c.seq<=?2 AND c.seq=(SELECT MAX(seq) FROM changes WHERE id=c.id AND seq<=?2) ORDER BY c.seq LIMIT 100",
     )
       .bind(since, upper)
       .all();

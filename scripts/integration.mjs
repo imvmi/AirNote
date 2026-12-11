@@ -184,11 +184,16 @@ check(
   "explicit restore creates new version",
 );
 const changes = await call("/changes");
-check(
-  changes.d.changes.some((r) => r.id === id && r.deleted_at) &&
-    changes.d.cursor > 0,
-  "change log includes deletion and monotonic cursor",
-);
+{
+  const rows = changes.d.changes.filter((r) => r.id === id);
+  check(
+    rows.length === 1 &&
+      rows[0].version === restore.d.record.version &&
+      rows[0].deleted_at === null &&
+      changes.d.cursor > 0,
+    "change log reports only the latest state (restored after delete) and a monotonic cursor",
+  );
+}
 // 清空回收站：彻底删除正文、历史和独占图片，只留无内容墓碑
 const trashId = crypto.randomUUID(),
   trashImage = crypto.randomUUID(),
@@ -284,6 +289,63 @@ check(
   (await call("/purge", "POST", { ids: ["x"] })).r.status === 400,
   "purge rejects invalid ids",
 );
+{
+  const before = (await call("/changes?since=" + since)).d.cursor;
+  const editedId = crypto.randomUUID();
+  let version = 0;
+  for (const title of ["第一版", "第二版", "第三版"]) {
+    const { d } = await call("/mutate", "POST", {
+      id: editedId,
+      kind: "note",
+      baseVersion: version,
+      mutationId: crypto.randomUUID(),
+      deleted: false,
+      data: {
+        title,
+        body: { type: "doc", content: [] },
+        notebookId: "inbox",
+        tags: [],
+      },
+    });
+    version = d.record.version;
+  }
+  const collect = async (from) => {
+    const all = [];
+    while (true) {
+      const page = await call("/changes?since=" + from);
+      all.push(...page.d.changes);
+      from = page.d.cursor;
+      if (!page.d.more) return all;
+    }
+  };
+  const full = (await collect(0)).filter((r) => r.id === editedId);
+  const recent = (await collect(before)).filter((r) => r.id === editedId);
+  check(
+    full.length === 1 &&
+      full[0].data.title === "第三版" &&
+      recent.length === 1 &&
+      recent[0].version === version,
+    "sync sends only the latest version of a note edited several times",
+  );
+  await call("/mutate", "POST", {
+    id: editedId,
+    kind: "note",
+    baseVersion: version,
+    mutationId: crypto.randomUUID(),
+    deleted: true,
+    data: {
+      title: "第三版",
+      body: { type: "doc", content: [] },
+      notebookId: "inbox",
+      tags: [],
+    },
+  });
+  const deleted = (await collect(before)).filter((r) => r.id === editedId);
+  check(
+    deleted.length === 1 && deleted[0].deleted_at,
+    "a deletion that is the latest state still reaches other devices",
+  );
+}
 await call("/logout", "POST", {});
 check((await call("/me")).r.status === 401, "logout revokes server session");
 console.log(`Integration checks passed: ${count}`);
