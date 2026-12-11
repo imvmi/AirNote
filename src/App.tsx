@@ -316,7 +316,7 @@ export default function App() {
         : filter === "trash"
           ? "回收站"
           : filter === "book:inbox"
-            ? "收件箱"
+            ? "默认"
             : records.find((r) => r.id === filter.split(":")[1])?.data.title ||
               "笔记";
   const chooseFilter = (f: string) => {
@@ -489,7 +489,7 @@ export default function App() {
             onClick={() => chooseFilter("book:inbox")}
           >
             <BookOpen size={17} />
-            收件箱
+            默认
             <span>
               {active.filter(
                 (n) => !n.data.notebookId || n.data.notebookId === "inbox",
@@ -723,7 +723,7 @@ export default function App() {
               <span className="breadcrumb">
                 <BookOpen size={15} />
                 {notebooks.find((b) => b.id === note.data.notebookId)?.data
-                  .title || "收件箱"}
+                  .title || "默认"}
                 <span>/</span>笔记
               </span>
               <div className="note-actions">
@@ -878,7 +878,7 @@ export default function App() {
                       )
                     }
                   >
-                    <option value="inbox">收件箱</option>
+                    <option value="inbox">默认</option>
                     {notebooks.map((b) => (
                       <option key={b.id} value={b.id}>
                         {b.data.title}
