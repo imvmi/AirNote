@@ -508,7 +508,8 @@ button.primary:hover {
   gap: 10px;
   flex-shrink: 0;
   position: relative;
-  z-index: 5;
+  /* 高于手机端吸顶的格式工具栏（z-index: 6），让「…」菜单盖在工具栏上面 */
+  z-index: 10;
 }
 .breadcrumb {
   display: flex;
