@@ -166,10 +166,39 @@ button.primary:hover {
   color: var(--text-3);
 }
 .app {
+  --nav-w: 216px;
+  --list-w: 300px;
   height: 100dvh;
   display: grid;
-  grid-template-columns: 216px 300px minmax(0, 1fr);
+  grid-template-columns: var(--nav-w) var(--list-w) minmax(0, 1fr);
   overflow: hidden;
+}
+/* 收起导航栏 / 专注模式（仅桌面端，窄屏下侧边栏本来就是抽屉） */
+.nav-close {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+.nav-open {
+  display: none;
+}
+@media (min-width: 801px) {
+  .app.nav-collapsed {
+    grid-template-columns: var(--list-w) minmax(0, 1fr);
+  }
+  .app.nav-collapsed .sidebar {
+    display: none;
+  }
+  .app.nav-collapsed .nav-open {
+    display: inline-flex;
+    margin-left: -8px;
+  }
+  .app.focus-mode {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .app.focus-mode .sidebar,
+  .app.focus-mode .note-list {
+    display: none;
+  }
 }
 .sidebar {
   background: var(--sidebar-bg);
@@ -1291,7 +1320,8 @@ button.primary:hover {
 }
 @media (min-width: 1500px) {
   .app {
-    grid-template-columns: 236px 340px minmax(0, 1fr);
+    --nav-w: 236px;
+    --list-w: 340px;
   }
   .document {
     padding-top: 55px;
@@ -1299,7 +1329,8 @@ button.primary:hover {
 }
 @media (max-width: 1100px) {
   .app {
-    grid-template-columns: 190px 265px minmax(0, 1fr);
+    --nav-w: 190px;
+    --list-w: 265px;
   }
   .sidebar {
     padding: 24px 12px 0;
@@ -1367,6 +1398,9 @@ button.primary:hover {
   }
   .mobile-only {
     display: inline-flex;
+  }
+  .desktop-only {
+    display: none;
   }
   .document {
     padding: 26px 24px 65px;
