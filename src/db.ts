@@ -1,7 +1,9 @@
 import Dexie, { type EntityTable } from "dexie";
 import {
+  assetIds,
   emptyDoc,
   isUnsavedBlank,
+  needsSync,
   type LocalRecord,
   type Asset,
   type NoteData,
@@ -96,6 +98,21 @@ function triggerSync() {
   clearTimeout(timer);
   timer = setTimeout(() => window.dispatchEvent(new Event("note-sync")), 1200);
 }
+/**
+ * 清除本机的笔记、笔记本、标签、图片缓存和同步进度。
+ * 只保留尚未同步的修改及其还没上传的图片，下次登录后自动上传。返回保留的条数。
+ */
+export async function clearLocalData(): Promise<number> {
+  return db.transaction("rw", db.records, db.assets, db.meta, async () => {
+    const drafts = (await db.records.toArray()).filter(needsSync);
+    const keepIds = new Set(drafts.map((r) => r.id));
+    const keepAssets = new Set(drafts.flatMap((r) => assetIds(r.data.body)));
+    await db.records.filter((r) => !keepIds.has(r.id)).delete();
+    await db.assets.filter((a) => a.uploaded || !keepAssets.has(a.id)).delete();
+    await db.meta.clear();
+    return drafts.length;
+  });
+}
 export async function setMeta(key: string, value: unknown) {
   await db.meta.put({ key, value });
 }
@@ -140,10 +157,13 @@ export async function imageBlob(id: string): Promise<Blob> {
       id,
       (async () => {
         const r = await fetch("/api/assets/" + id);
-        if (!r.ok)
+        if (!r.ok) {
+          // 可能是会话失效，让同步流程去确认并清理。
+          if (r.status === 401) window.dispatchEvent(new Event("note-sync"));
           throw Error(
             r.status === 401 ? "登录后可加载图片" : "图片尚未缓存，请联网重试",
           );
+        }
         const blob = await r.blob();
         await db.assets.put({
           id,

@@ -6,6 +6,7 @@ self.addEventListener("install", (event) => {
       const cache = await caches.open(CACHE);
       const paths = [
         "/",
+        "/theme-init.js",
         ...ASSETS,
         "/icon.svg",
         "/icon-180.png",
@@ -18,7 +19,7 @@ self.addEventListener("install", (event) => {
           const r = await fetch(path, { cache: "reload" });
           if (
             !r.ok ||
-            (path.startsWith("/assets/") &&
+            ((path.startsWith("/assets/") || path.endsWith(".js")) &&
               (r.headers.get("content-type") || "").includes("text/html"))
           )
             throw Error("Incomplete application release");
@@ -50,7 +51,7 @@ self.addEventListener("fetch", (event) => {
     url.origin !== self.location.origin ||
     event.request.method !== "GET" ||
     url.pathname.startsWith("/api/") ||
-    ["/recover", "/recover.html"].includes(url.pathname)
+    ["/recover", "/recover.html", "/recover.js"].includes(url.pathname)
   )
     return;
   event.respondWith(

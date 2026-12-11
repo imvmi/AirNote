@@ -61,7 +61,7 @@ describe("offline synchronization invariants", () => {
     expect(current?.dirty).toBe(true);
     expect(current?.version).toBe(2);
   });
-  it("keeps queue and cursor unchanged when authentication expires", async () => {
+  it("keeps everything on a 401 that is not a confirmed session expiry (proxy, portal)", async () => {
     const local = make();
     await db.records.put(local);
     await db.meta.put({ key: "cursor", value: 12 });
@@ -72,6 +72,47 @@ describe("offline synchronization invariants", () => {
     await sync();
     expect((await db.records.get(local.id))?.dirty).toBe(true);
     expect((await db.meta.get("cursor"))?.value).toBe(12);
+  });
+  it("clears synced data but keeps drafts when the server says the session is invalid", async () => {
+    const draft = make();
+    const synced = { ...make(), dirty: false };
+    await db.records.bulkPut([draft, synced]);
+    const blob = new Blob(["x"]);
+    await db.assets.bulkPut([
+      { id: "kept", blob, mime: "image/png", uploaded: false, createdAt: 0 },
+      { id: "cached", blob, mime: "image/png", uploaded: true, createdAt: 0 },
+    ]);
+    await db.records.update(draft.id, {
+      data: {
+        ...draft.data,
+        body: {
+          type: "doc",
+          content: [{ type: "image", attrs: { assetId: "kept" } }],
+        },
+      },
+    });
+    await db.meta.bulkPut([
+      { key: "cursor", value: 12 },
+      { key: "signedIn", value: true },
+    ]);
+    const expired = vi.fn();
+    window.addEventListener("session-expired", expired);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json(
+          { error: "请登录后继续同步", code: "session_invalid" },
+          { status: 401 },
+        ),
+      ),
+    );
+    await sync();
+    window.removeEventListener("session-expired", expired);
+    expect((await db.records.toArray()).map((r) => r.id)).toEqual([draft.id]);
+    expect((await db.assets.toArray()).map((a) => a.id)).toEqual(["kept"]);
+    expect((await db.meta.get("cursor"))?.value).toBeUndefined();
+    expect((await db.meta.get("signedIn"))?.value).toBe(false);
+    expect(expired).toHaveBeenCalledTimes(1);
   });
   it("retains data across IndexedDB close and reopen", async () => {
     const local = make();

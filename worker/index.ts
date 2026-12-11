@@ -151,7 +151,9 @@ async function route(req: Request, env: Env): Promise<Response> {
     )
       .bind(sessionHash, Date.now(), env.AUTH_VERSION)
       .first());
-  if (!allowed) return json({ error: "请登录后继续同步" }, 401);
+  // code 让客户端区分“会话确实失效”和代理、门户页等返回的 401，只有前者才清除本机数据。
+  if (!allowed)
+    return json({ error: "请登录后继续同步", code: "session_invalid" }, 401);
   if (path === "/api/me") return json({ username: env.AUTH_USERNAME });
   if (path === "/api/logout" && method === "POST") {
     await env.DB.prepare("DELETE FROM sessions WHERE token=?")
