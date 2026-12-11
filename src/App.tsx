@@ -54,6 +54,7 @@ import {
 import {
   api,
   ApiError,
+  loadBody,
   sync,
   emptyTrash,
   purgeNote,
@@ -67,6 +68,8 @@ import {
   normalized,
   isUnsavedBlank,
   needsSync,
+  noteText,
+  noteImageCount,
   type LocalRecord,
   type RecordItem,
 } from "./types";
@@ -214,6 +217,10 @@ export default function App() {
     [loginNotice, setLoginNotice] = useState("");
   const [filter, setFilter] = useState("all"),
     [query, setQuery] = useState(""),
+    [serverHits, setServerHits] = useState<{
+      q: string;
+      ids: Set<string>;
+    } | null>(null),
     [selected, setSelected] = useState<string | null>(null),
     [sidebar, setSidebar] = useState(false),
     [settings, setSettings] = useState(false),
@@ -228,6 +235,24 @@ export default function App() {
   const [comparing, setComparing] = useState(false);
   const [purging, setPurging] = useState(false);
   useEffect(() => setVisibleCount(50), [filter, query]);
+  // 本机多数笔记只有标题和摘要，联网时让服务器搜全文，结果与本机匹配合并。
+  useEffect(() => {
+    const q = query.trim();
+    setServerHits(null);
+    if (!q || !navigator.onLine) return;
+    let active = true;
+    const t = setTimeout(() => {
+      api("/search?q=" + encodeURIComponent(q))
+        .then((d) => {
+          if (active) setServerHits({ q, ids: new Set(d.ids as string[]) });
+        })
+        .catch(() => {});
+    }, 300);
+    return () => {
+      active = false;
+      clearTimeout(t);
+    };
+  }, [query]);
   const editable = useEditLock(selected);
   useSidebarSwipe(sidebar, setSidebar);
   const { navCollapsed, setNavCollapsed, listCollapsed, setListCollapsed } =
@@ -314,6 +339,33 @@ export default function App() {
   const active = notes.filter((r) => !r.deleted_at);
   const trashCount = notes.length - active.length;
   const note = notes.find((r) => r.id === selected);
+  // 打开正文还没下载的笔记（或它的冲突原文）时自动下载。
+  const [bodyError, setBodyError] = useState("");
+  const conflictOriginal = note?.data.conflictOf
+    ? notes.find((n) => n.id === note.data.conflictOf)
+    : undefined;
+  const missing = [note, conflictOriginal]
+    .filter((r): r is LocalRecord => !!r?.partial)
+    .map((r) => r.id)
+    .join(",");
+  useEffect(() => {
+    setBodyError("");
+    if (!missing) return;
+    if (!navigator.onLine) {
+      setBodyError("这篇笔记的正文还没下载到本机，联网后打开即可查看。");
+      return;
+    }
+    let active = true;
+    Promise.all(missing.split(",").map(loadBody)).catch((e) => {
+      if (active)
+        setBodyError(
+          "正文下载失败：" + (e instanceof Error ? e.message : String(e)),
+        );
+    });
+    return () => {
+      active = false;
+    };
+  }, [missing, status.phase]);
   const saveMessage =
     saving === "saving"
       ? "保存中…"
@@ -329,6 +381,7 @@ export default function App() {
   const offlineReady =
     pinned &&
     !!note &&
+    !note.partial &&
     assetIds(note.data.body).every((id) => cachedAssets.includes(id));
   const filtered = useMemo(
     () =>
@@ -348,9 +401,10 @@ export default function App() {
             return false;
           return (
             !query ||
-            normalized(n.data.title + " " + textOf(n.data.body)).includes(
+            normalized(n.data.title + " " + noteText(n)).includes(
               normalized(query),
-            )
+            ) ||
+            !!serverHits?.ids.has(n.id)
           );
         })
         .sort((a, b) => {
@@ -363,7 +417,7 @@ export default function App() {
             b.updated_at.localeCompare(a.updated_at)
           );
         }),
-    [records, filter, query],
+    [records, filter, query, serverHits],
   );
   const title =
     filter === "all"
@@ -458,9 +512,12 @@ export default function App() {
   }
   async function pin() {
     if (!note) return;
-    notify("正在保存离线图片…");
+    notify("正在保存正文和图片…");
     await action(async () => {
-      for (const id of assetIds(note.data.body)) await imageBlob(id);
+      if (note.partial) await loadBody(note.id);
+      const full = await db.records.get(note.id);
+      if (!full || full.partial) throw Error("正文还没下载完成，请稍后重试");
+      for (const id of assetIds(full.data.body)) await imageBlob(id);
       await setMeta("pin:" + note.id, true);
       setPinned(true);
       notify("本篇正文和图片已可离线使用");
@@ -701,6 +758,9 @@ export default function App() {
             </button>
           )}
         </div>
+        {query && !serverHits && !navigator.onLine && (
+          <p className="search-hint">离线时只搜索标题、摘要和已下载的正文</p>
+        )}
         {filter === "trash" && (
           <div className="trash-notice">
             <p>清空后无法恢复</p>
@@ -755,16 +815,13 @@ export default function App() {
                         {n.error ? "同步失败" : "待同步"}
                       </span>
                     ) : (
-                      assetIds(n.data.body).length > 0 && (
+                      noteImageCount(n) > 0 && (
                         <ImageIcon size={12} aria-label="含图片" />
                       )
                     )}
                     <time>{listDate(n.updated_at)}</time>
                   </div>
-                  <p>
-                    {textOf(n.data.body).replace(/\s+/g, " ").trim() ||
-                      "无内容"}
-                  </p>
+                  <p>{noteText(n).replace(/\s+/g, " ").trim() || "无内容"}</p>
                 </button>
               </Fragment>
             );
@@ -1045,7 +1102,11 @@ export default function App() {
                       ))}
                   </select>
                 </div>
-                {!editable ? (
+                {note.partial ? (
+                  <div className="body-pending">
+                    {bodyError || "正在下载正文…"}
+                  </div>
+                ) : !editable ? (
                   <div className="edit-lock">
                     <p>这篇笔记正在另一个标签页中编辑。</p>
                     <p>关闭那里的笔记后，此处会自动允许编辑。</p>
@@ -1070,12 +1131,13 @@ export default function App() {
             </div>
             <footer className="document-footer">
               <span>
-                {textOf(note.data.body)
-                  .replace(/\s/g, "")
-                  .length.toLocaleString()}{" "}
-                字
-                {assetIds(note.data.body).length > 0 &&
-                  ` · ${assetIds(note.data.body).length} 张图片`}
+                {note.partial
+                  ? "正文未下载"
+                  : textOf(note.data.body)
+                      .replace(/\s/g, "")
+                      .length.toLocaleString() + " 字"}
+                {noteImageCount(note) > 0 &&
+                  ` · ${noteImageCount(note)} 张图片`}
               </span>
             </footer>
           </>
@@ -1215,7 +1277,7 @@ export default function App() {
               <div>
                 <strong>本机存储</strong>
                 <p>
-                  正文自动缓存，图片查看后可离线使用；退出登录或登录失效时清除
+                  打开过的正文和查看过的图片会缓存在本机；退出登录或登录失效时清除
                 </p>
               </div>
               <button

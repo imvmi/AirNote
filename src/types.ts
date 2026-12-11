@@ -17,6 +17,9 @@ export interface NoteData {
   conflictOf?: string;
   /** 服务器上已彻底删除的墓碑，仅出现在变更日志里。 */
   purged?: boolean;
+  /** 只同步了元数据的笔记：正文前 120 字和图片数，由服务器生成。 */
+  summary?: string;
+  imageCount?: number;
 }
 export interface RecordItem {
   id: string;
@@ -27,6 +30,8 @@ export interface RecordItem {
   deleted_at: string | null;
 }
 export interface LocalRecord extends RecordItem {
+  /** 只有标题、摘要等元数据，正文还没下载到本机。 */
+  partial?: boolean;
   dirty?: boolean;
   mutationId?: string;
   error?: string;
@@ -101,3 +106,9 @@ export function isUnsavedBlank(r: LocalRecord): boolean {
 }
 /** 需要上传到服务器的本机修改。 */
 export const needsSync = (r: LocalRecord) => !!r.dirty && !isUnsavedBlank(r);
+
+/** 列表、搜索用的正文文字：正文没下载时用服务器给的摘要。 */
+export const noteText = (r: LocalRecord) =>
+  r.partial ? r.data.summary || "" : textOf(r.data.body);
+export const noteImageCount = (r: LocalRecord) =>
+  r.partial ? r.data.imageCount || 0 : assetIds(r.data.body).length;

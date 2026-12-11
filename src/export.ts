@@ -1,5 +1,6 @@
 import type { DocNode, LocalRecord } from "./types";
-import { imageBlob } from "./db";
+import { db, imageBlob } from "./db";
+import { loadBody } from "./sync";
 import { imageFrameWidth } from "./imageSize";
 const escape = (s: string) =>
   s.replace(
@@ -164,6 +165,13 @@ export async function exportNote(
   note: LocalRecord,
   format: "html" | "md" | "json",
 ) {
+  if (note.partial) {
+    if (!navigator.onLine) throw Error("正文还没下载到本机，请联网后再导出");
+    await loadBody(note.id);
+    const full = await db.records.get(note.id);
+    if (!full || full.partial) throw Error("正文下载失败，请稍后重试");
+    note = full;
+  }
   let text: string, mime: string;
   if (format === "html") {
     text =

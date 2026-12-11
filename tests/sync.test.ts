@@ -1,7 +1,7 @@
 import "fake-indexeddb/auto";
 import { beforeEach, afterEach, describe, it, expect, vi } from "vitest";
 import { db, editRecord } from "../src/db";
-import { sync, preserveConflict } from "../src/sync";
+import { sync, preserveConflict, loadBody } from "../src/sync";
 import { emptyDoc, type LocalRecord } from "../src/types";
 vi.stubGlobal("window", new EventTarget());
 vi.stubGlobal("navigator", { onLine: true });
@@ -217,5 +217,112 @@ describe("explicit conflict resolution", () => {
     );
     expect(await db.records.get(original.id)).toEqual(latest);
     expect(await db.records.get(copy.id)).toEqual(copy);
+  });
+});
+describe("metadata-only sync (bodies download on open)", () => {
+  const doc = (text: string) => ({
+    type: "doc",
+    content: [{ type: "paragraph", content: [{ type: "text", text }] }],
+  });
+  const serverNote = (id: string, version: number, text: string) => ({
+    id,
+    kind: "note" as const,
+    data: { title: "标题" + version, body: doc(text), plain: text },
+    version,
+    updated_at: new Date().toISOString(),
+    deleted_at: null,
+  });
+  const lite = (r: ReturnType<typeof serverNote>) => ({
+    ...r,
+    data: { title: r.data.title, summary: r.data.plain, imageCount: 0 },
+  });
+  it("stores unopened notes without body and refreshes notes already downloaded", async () => {
+    const opened = serverNote(crypto.randomUUID(), 1, "旧正文");
+    await db.records.put({ ...opened, dirty: false });
+    const fresh = serverNote(crypto.randomUUID(), 1, "没打开过");
+    const updated = serverNote(opened.id, 2, "新正文");
+    const urls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        urls.push(url);
+        if (url.endsWith("/me")) return Response.json({ username: "owner" });
+        if (url.includes("/records?"))
+          return Response.json({ records: [updated] });
+        return Response.json({
+          changes: [lite(fresh), lite(updated)],
+          cursor: 5,
+          until: 5,
+          more: false,
+        });
+      }),
+    );
+    await sync();
+    expect(urls.some((u) => u.includes("/changes?lite=1"))).toBe(true);
+    expect(urls.find((u) => u.includes("/records?"))).toContain(opened.id);
+    expect(urls.find((u) => u.includes("/records?"))).not.toContain(fresh.id);
+    const a = await db.records.get(fresh.id);
+    expect(a?.partial).toBe(true);
+    expect(a?.data.body).toBeUndefined();
+    expect(a?.data.summary).toBe("没打开过");
+    const b = await db.records.get(opened.id);
+    expect(b?.partial).toBeFalsy();
+    expect(b?.version).toBe(2);
+    expect(b?.data.body).toEqual(doc("新正文"));
+  });
+  it("pushes metadata edits of an unopened note as partial and keeps the body on the server", async () => {
+    const r = serverNote(crypto.randomUUID(), 3, "正文");
+    await db.records.put({ ...lite(r), partial: true, dirty: false });
+    await editRecord(r.id, { title: "改了标题" });
+    let sent: any;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url.endsWith("/me")) return Response.json({ username: "owner" });
+        if (url.endsWith("/mutate")) {
+          sent = JSON.parse(String(init!.body));
+          return Response.json({
+            record: {
+              ...r,
+              version: 4,
+              data: { ...r.data, title: "改了标题" },
+            },
+          });
+        }
+        return Response.json({ changes: [], cursor: 0, until: 0, more: false });
+      }),
+    );
+    await sync();
+    expect(sent.partial).toBe(true);
+    expect(sent.baseVersion).toBe(3);
+    expect(sent.data.body).toBeUndefined();
+    const current = await db.records.get(r.id);
+    expect(current?.dirty).toBe(false);
+    expect(current?.version).toBe(4);
+  });
+  it("loads a body into an unsynced metadata edit when the server version still matches", async () => {
+    const r = serverNote(crypto.randomUUID(), 2, "服务器正文");
+    await db.records.put({ ...lite(r), partial: true, dirty: false });
+    await editRecord(r.id, { favorite: true });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ records: [r] })),
+    );
+    await loadBody(r.id);
+    const current = await db.records.get(r.id);
+    expect(current?.partial).toBe(false);
+    expect(current?.dirty).toBe(true);
+    expect(current?.data.favorite).toBe(true);
+    expect(current?.data.body).toEqual(doc("服务器正文"));
+  });
+  it("takes the server version on conflict when the local note has no body", async () => {
+    const r = serverNote(crypto.randomUUID(), 2, "正文");
+    await db.records.put({ ...lite(r), partial: true, dirty: true });
+    const remote = serverNote(r.id, 3, "别处的修改");
+    await preserveConflict(r.id, remote);
+    const rows = await db.records.toArray();
+    expect(rows).toHaveLength(1);
+    expect(rows[0].version).toBe(3);
+    expect(rows[0].dirty).toBe(false);
   });
 });
