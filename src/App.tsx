@@ -1,4 +1,5 @@
 import { ImeInput } from "./ImeInput";
+import { getThemePref, setThemePref, type ThemePref } from "./theme";
 import {
   useEffect,
   useRef,
@@ -206,6 +207,7 @@ export default function App() {
     [selected, setSelected] = useState<string | null>(null),
     [sidebar, setSidebar] = useState(false),
     [settings, setSettings] = useState(false),
+    [theme, setTheme] = useState<ThemePref>(getThemePref),
     [history, setHistory] = useState<RecordItem[] | null>(null),
     [menu, setMenu] = useState(false),
     [saving, setSaving] = useState<"saving" | "saved" | "error">("saved"),
@@ -1146,6 +1148,34 @@ export default function App() {
                 <X />
               </button>
             </header>
+            <div className="settings-row">
+              <div>
+                <strong>外观</strong>
+                <p>跟随系统时随设备的深浅色自动切换</p>
+              </div>
+              <div className="segmented" role="radiogroup" aria-label="外观">
+                {(
+                  [
+                    ["system", "跟随系统"],
+                    ["light", "日间"],
+                    ["dark", "夜间"],
+                  ] as const
+                ).map(([value, label]) => (
+                  <button
+                    key={value}
+                    role="radio"
+                    aria-checked={theme === value}
+                    className={theme === value ? "active" : ""}
+                    onClick={() => {
+                      setThemePref(value);
+                      setTheme(value);
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
             <div className="settings-row">
               <div>
                 <strong>本机存储</strong>

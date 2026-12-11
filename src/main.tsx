@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import App from "./App";
 import { Dialogs } from "./dialog";
 import "./style.css";
+import "./theme";
 createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <App />

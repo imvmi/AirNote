@@ -56,46 +56,45 @@
   --art-text-2: #b4b9e6;
   --art-line: #ffffff2e;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
-    --bg: #14161b;
-    --sidebar-bg: #15171d;
-    --list-bg: #181b21;
-    --surface: #1c1f26;
-    --bg-2: #20232b;
-    --fill-1: #22252d;
-    --fill-2: #292d36;
-    --fill-3: #323641;
-    --line: #2a2e37;
-    --line-2: #3a3f4b;
-    --text: #e8eaf0;
-    --text-2: #c2c6d0;
-    --text-3: #8c92a0;
-    --text-4: #626876;
-    --accent: #5f6be0;
-    --accent-hover: #7079ea;
-    --on-accent: #ffffff;
-    --accent-text: #a7aef7;
-    --accent-soft: #2a2f55;
-    --accent-line: #4d56ad;
-    --accent-a: #6b75e840;
-    --star: #e2b24c;
-    --mark: #6b5a17;
-    --warn-bg: #362b1b;
-    --warn-text: #e8bb7a;
-    --warn-line: #63502f;
-    --danger: #f07c66;
-    --overlay: #00000099;
-    --shadow-color: #00000080;
-    --toast-bg: #e8eaf0;
-    --toast-text: #14161b;
-    --lightbox-bg: #000000f0;
-    --art-bg: #1f2346;
-    --art-text: #eef0fb;
-    --art-text-2: #9ba1d4;
-    --art-line: #ffffff24;
-  }
+/* 夜间模式：index.html 的内联脚本在首帧前写入 data-theme */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #14161b;
+  --sidebar-bg: #15171d;
+  --list-bg: #181b21;
+  --surface: #1c1f26;
+  --bg-2: #20232b;
+  --fill-1: #22252d;
+  --fill-2: #292d36;
+  --fill-3: #323641;
+  --line: #2a2e37;
+  --line-2: #3a3f4b;
+  --text: #e8eaf0;
+  --text-2: #c2c6d0;
+  --text-3: #8c92a0;
+  --text-4: #626876;
+  --accent: #5f6be0;
+  --accent-hover: #7079ea;
+  --on-accent: #ffffff;
+  --accent-text: #a7aef7;
+  --accent-soft: #2a2f55;
+  --accent-line: #4d56ad;
+  --accent-a: #6b75e840;
+  --star: #e2b24c;
+  --mark: #6b5a17;
+  --warn-bg: #362b1b;
+  --warn-text: #e8bb7a;
+  --warn-line: #63502f;
+  --danger: #f07c66;
+  --overlay: #00000099;
+  --shadow-color: #00000080;
+  --toast-bg: #e8eaf0;
+  --toast-text: #14161b;
+  --lightbox-bg: #000000f0;
+  --art-bg: #1f2346;
+  --art-text: #eef0fb;
+  --art-text-2: #9ba1d4;
+  --art-line: #ffffff24;
 }
 
 * {
@@ -1048,6 +1047,27 @@ button.primary:hover {
   padding: 8px 12px;
   border-radius: 6px;
   white-space: nowrap;
+}
+.settings-row .segmented {
+  display: flex;
+  flex-shrink: 0;
+  padding: 3px;
+  gap: 2px;
+  border-radius: 8px;
+  background: var(--fill-2);
+}
+.settings-row .segmented button {
+  background: none;
+  color: var(--text-3);
+  padding: 6px 11px;
+}
+.settings-row .segmented button.active {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 1px 2px var(--shadow-color);
+}
+:root[data-theme="dark"] .settings-row .segmented button.active {
+  background: var(--fill-3);
 }
 .logout {
   color: var(--danger);
