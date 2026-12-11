@@ -57,17 +57,25 @@ D1、R2 免费额度与 Workers 免费套餐独立，R2 是否启用以及支付
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/imvmi/note)
 
-点击按钮后按页面提示登录 Cloudflare、确认资源名称，并在 `AUTH_PASSWORD` 一栏填写登录密码即可。Cloudflare 会把仓库复制到你的 GitHub 账号并自动构建部署。
+点击按钮后按页面提示登录 Cloudflare、确认资源名称，并在 `AUTH_PASSWORD` 一栏填写登录密码即可。Cloudflare 会把仓库复制到你的 GitHub 账号并自动构建部署。部署完成后按下文“自定义域名”添加域名才能访问。
+
+### 只允许自定义域名访问
+
+`wrangler.jsonc` 默认设置了 `"workers_dev": false` 和 `"preview_urls": false`，部署后不会开启 `*.workers.dev` 域名和版本预览地址，应用只能通过你绑定的自定义域名访问。因此**首次部署后必须添加自定义域名**，否则没有可访问的地址：
+
+- 控制台：Worker 的“设置 → 域和路由 → 添加 → 自定义域”，填写一个托管在 Cloudflare 且未被其他服务使用的主机名，例如 `notes.example.com`。之后重新部署不会移除它。
+- 命令行：见下方“自定义域名（命令行方式）”。
+
+如确实需要临时使用 `workers.dev` 域名（例如还没有域名），把这两项改为 `true` 再部署；不建议长期开启。
 
 ### 可视化快速部署
 
 1. Fork 本仓库到自己的 GitHub 账号。
 2. 进入 [Cloudflare Workers & Pages](https://dash.cloudflare.com/?to=/:account/workers-and-pages/create)，选择导入 Git 仓库（Continue with GitHub），选中你 Fork 的仓库。
 3. 项目名称填 `note`（需与 `wrangler.jsonc` 中的 `name` 一致）；构建命令填 `npm run build`，部署命令填 `npm run deploy`。
-4. 等部署完成后，打开生成的 Workers 域名。
+4. 部署完成后，在该 Worker 的“设置 → 域和路由”中添加自定义域名（需要托管在 Cloudflare 的域名），然后用该域名打开。
    - 登录页提示“尚未设置登录密码”时，到该 Worker 的“设置 → 变量和机密”添加类型为 **Secret（密钥）** 的 `AUTH_PASSWORD`，值为你的登录密码，保存后刷新页面。请使用足够长的专属密码，不要使用示例值。
    - 默认账号为 `owner`。如需修改，在同一位置添加文本变量 `AUTH_USERNAME`。配置中启用了 `keep_vars`，之后自动重新部署不会覆盖你在控制台添加的变量。
-   - Workers 默认域名在部分网络环境不可直连。如需自定义域名，在 Worker 的“设置 → 域和路由”中添加。
 5. 之后向 Fork 的仓库推送代码，Cloudflare 会自动重新构建部署。
 
 ### 命令行部署
@@ -83,12 +91,10 @@ npm run deploy
 
 ### 自定义域名（命令行方式）
 
-如需绑定自定义域名，为 `wrangler.jsonc` 加入下列字段（将 `notes.example.com` 换成自己的域名）后部署，前提是已经确认该主机名未被其他服务使用且所属 Zone 可管理：
+在 `wrangler.jsonc` 中加入下列字段（将 `notes.example.com` 换成自己的域名）后部署，前提是已经确认该主机名未被其他服务使用且所属 Zone 可管理。`workers_dev` 和 `preview_urls` 已默认关闭，无需再加：
 
 ```json
-"routes": [{ "pattern": "notes.example.com", "custom_domain": true }],
-"workers_dev": false,
-"preview_urls": false
+"routes": [{ "pattern": "notes.example.com", "custom_domain": true }]
 ```
 
 ### 账号与密码
