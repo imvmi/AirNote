@@ -105,6 +105,8 @@ export async function sync() {
               id: sent.id,
               kind: sent.kind,
               data: sent.data,
+              // 正文没下载时只改了元数据，服务器沿用同一版本的正文。
+              ...(sent.partial ? { partial: true } : {}),
               baseVersion: sent.version,
               mutationId: sent.mutationId,
               deleted: !!sent.deleted_at,
@@ -134,19 +136,40 @@ export async function sync() {
       let until: number | undefined;
       while (true) {
         const result = await api(
-          `/changes?since=${cursor}${until !== undefined ? "&until=" + until : ""}`,
+          `/changes?lite=1&since=${cursor}${until !== undefined ? "&until=" + until : ""}`,
         );
         until = result.until;
+        const changes = result.changes as RecordItem[];
+        // 本机已经下载过正文的笔记（打开过或设为离线可用）有新版本时，连正文一起更新。
+        const loaded = new Set(
+          (await db.records.bulkGet(changes.map((c) => c.id)))
+            .filter((r) => r && r.kind === "note" && !r.partial && !r.dirty)
+            .map((r) => r!.id),
+        );
+        const full = await fetchRecords(
+          changes
+            .filter((c) => loaded.has(c.id) && !c.data.purged)
+            .map((c) => c.id),
+        );
         await db.transaction("rw", db.records, db.meta, async () => {
-          for (const remote of result.changes as RecordItem[]) {
-            const local = await db.records.get(remote.id);
-            if (remote.data.purged) {
+          for (const change of changes) {
+            const local = await db.records.get(change.id);
+            if (change.data.purged) {
               // 别处已彻底删除。本机有未同步的修改则保留，推送时会转成冲突副本。
-              if (local && !local.dirty) await db.records.delete(remote.id);
+              if (local && !local.dirty) await db.records.delete(change.id);
               continue;
             }
+            const fetched = full.get(change.id);
+            const remote: LocalRecord =
+              fetched && fetched.version >= change.version
+                ? { ...fetched, dirty: false }
+                : {
+                    ...change,
+                    dirty: false,
+                    ...(change.kind === "note" ? { partial: true } : {}),
+                  };
             if (!local || (!local.dirty && remote.version > local.version))
-              await db.records.put({ ...remote, dirty: false });
+              await db.records.put(remote);
           }
           await setMeta("cursor", result.cursor);
         });
@@ -179,6 +202,46 @@ export async function sync() {
     running = undefined;
   });
   return running;
+}
+/** 按 id 下载完整记录（含正文），每次最多 50 条。 */
+async function fetchRecords(ids: string[]): Promise<Map<string, RecordItem>> {
+  const out = new Map<string, RecordItem>();
+  for (let i = 0; i < ids.length; i += 50) {
+    const { records } = await api(
+      "/records?ids=" + ids.slice(i, i + 50).join(","),
+    );
+    for (const r of records as RecordItem[]) out.set(r.id, r);
+  }
+  return out;
+}
+const loading = new Map<string, Promise<void>>();
+/**
+ * 下载笔记正文并缓存到本机。本机只改过元数据、还没同步时，只要服务器仍是同一版本，
+ * 就把正文补进本机记录，保留未同步的修改。
+ */
+export function loadBody(id: string): Promise<void> {
+  if (!loading.has(id))
+    loading.set(
+      id,
+      (async () => {
+        const remote = (await fetchRecords([id])).get(id);
+        if (!remote) throw Error("这篇笔记在服务器上已不存在");
+        await db.transaction("rw", db.records, async () => {
+          const local = await db.records.get(id);
+          if (!local || !local.partial) return;
+          if (!local.dirty) {
+            if (remote.version >= local.version)
+              await db.records.put({ ...remote, dirty: false });
+          } else if (remote.version === local.version)
+            await db.records.put({
+              ...local,
+              partial: false,
+              data: { ...local.data, body: remote.data.body },
+            });
+        });
+      })().finally(() => loading.delete(id)),
+    );
+  return loading.get(id)!;
 }
 /** 彻底删除回收站里的全部笔记。返回删除篇数。 */
 export function emptyTrash(): Promise<number> {
@@ -237,6 +300,12 @@ export async function preserveConflict(id: string, remote: RecordItem | null) {
   await db.transaction("rw", db.records, async () => {
     const current = await db.records.get(id);
     if (!current) return;
+    if (current.kind === "note" && current.partial) {
+      // 没有正文就做不了冲突副本：只改过标题、标签等元数据，以服务器版本为准。
+      if (remote) await db.records.put({ ...remote, dirty: false });
+      else await db.records.delete(id);
+      return;
+    }
     if (current.kind === "note") {
       const copyId = crypto.randomUUID();
       const copy: LocalRecord = {

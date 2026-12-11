@@ -346,6 +346,82 @@ check(
     "a deletion that is the latest state still reaches other devices",
   );
 }
+{
+  const liteId = crypto.randomUUID();
+  const body = {
+    type: "doc",
+    content: [
+      {
+        type: "paragraph",
+        content: [{ type: "text", text: "只在正文里的暗号" }],
+      },
+    ],
+  };
+  const created = await call("/mutate", "POST", {
+    id: liteId,
+    kind: "note",
+    baseVersion: 0,
+    mutationId: crypto.randomUUID(),
+    deleted: false,
+    data: { title: "元数据同步", body, notebookId: "inbox", tags: [] },
+  });
+  const feed = (await call("/changes?lite=1&since=0")).d.changes;
+  const row = feed.find((r) => r.id === liteId);
+  check(
+    row &&
+      row.data.body === undefined &&
+      row.data.plain === undefined &&
+      row.data.summary === "只在正文里的暗号" &&
+      row.data.title === "元数据同步",
+    "lite changes carry title and summary but no body",
+  );
+  const fetched = await call("/records?ids=" + liteId);
+  check(
+    fetched.d.records.length === 1 &&
+      fetched.d.records[0].data.body.content[0].content[0].text ===
+        "只在正文里的暗号",
+    "records endpoint returns the full body",
+  );
+  check(
+    (await call("/records?ids=nope")).r.status === 400,
+    "records endpoint rejects invalid ids",
+  );
+  const found = await call("/search?q=" + encodeURIComponent("暗号"));
+  const none = await call("/search?q=" + encodeURIComponent("100%"));
+  check(
+    found.d.ids.includes(liteId) && !none.d.ids.includes(liteId),
+    "server search matches body text and escapes LIKE wildcards",
+  );
+  const renamed = await call("/mutate", "POST", {
+    id: liteId,
+    kind: "note",
+    baseVersion: created.d.record.version,
+    mutationId: crypto.randomUUID(),
+    deleted: false,
+    partial: true,
+    data: { title: "只改标题", notebookId: "inbox", tags: [] },
+  });
+  check(
+    renamed.r.status === 200 &&
+      renamed.d.record.data.title === "只改标题" &&
+      renamed.d.record.data.body.content[0].content[0].text ===
+        "只在正文里的暗号",
+    "partial mutation keeps the server body",
+  );
+  const stale = await call("/mutate", "POST", {
+    id: liteId,
+    kind: "note",
+    baseVersion: created.d.record.version,
+    mutationId: crypto.randomUUID(),
+    deleted: false,
+    partial: true,
+    data: { title: "过期的修改", notebookId: "inbox", tags: [] },
+  });
+  check(
+    stale.r.status === 409 && stale.d.current.data.title === "只改标题",
+    "partial mutation on a stale version is a conflict",
+  );
+}
 await call("/logout", "POST", {});
 check((await call("/me")).r.status === 401, "logout revokes server session");
 console.log(`Integration checks passed: ${count}`);

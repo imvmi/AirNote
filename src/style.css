@@ -1758,3 +1758,12 @@ button.primary:hover {
     flex-wrap: wrap;
   }
 }
+.body-pending {
+  padding: 24px 0;
+  color: var(--text-3);
+}
+.search-hint {
+  margin: 0 16px 8px;
+  font-size: 12px;
+  color: var(--text-3);
+}

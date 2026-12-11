@@ -1,6 +1,6 @@
 import { validateData, uuid, assetIds } from "./validation";
 import { ensureSchema } from "./schema";
-import type { RecordItem, Kind } from "../src/types";
+import { textOf, type RecordItem, type Kind } from "../src/types";
 interface Env {
   DB: D1Database;
   IMAGES: R2Bucket;
@@ -47,6 +47,22 @@ function token(req: Request) {
       .find((x) => x.startsWith(cookieName(req) + "="))
       ?.split("=")[1] || ""
   );
+}
+/** 同步列表用的笔记：去掉正文和全文，只留摘要和图片数。 */
+function liteRecord(r: RecordItem): RecordItem {
+  const { body, plain, ...rest } = r.data;
+  if (rest.purged) return r;
+  return {
+    ...r,
+    data: {
+      ...rest,
+      summary: (plain ?? textOf(body))
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 120),
+      imageCount: assetIds(body).length,
+    },
+  };
 }
 const decode = (r: any): RecordItem => ({
   ...r,
@@ -179,9 +195,41 @@ async function route(req: Request, env: Env): Promise<Response> {
     )
       .bind(since, upper)
       .all();
-    const rows = result.results.map(decode);
+    // lite=1：笔记只带标题、摘要等元数据，正文在打开时通过 /api/records 下载。
+    const lite = url.searchParams.get("lite") === "1";
+    const rows = result.results
+      .map(decode)
+      .map((r) => (lite && r.kind === "note" ? liteRecord(r) : r));
     const cursor = rows.length ? (result.results.at(-1) as any).seq : upper;
     return json({ changes: rows, cursor, until: upper, more: cursor < upper });
+  }
+  if (path === "/api/records" && method === "GET") {
+    const ids = [
+      ...new Set(
+        (url.searchParams.get("ids") || "").split(",").filter(Boolean),
+      ),
+    ];
+    if (!ids.length || ids.length > 50 || !ids.every((x) => uuid(x)))
+      return json({ error: "参数无效" }, 400);
+    const result = await env.DB.prepare(
+      "SELECT id,kind,data,version,updated_at,deleted_at FROM records WHERE id IN (" +
+        ids.map(() => "?").join(",") +
+        ")",
+    )
+      .bind(...ids)
+      .all();
+    return json({ records: result.results.map(decode) });
+  }
+  if (path === "/api/search" && method === "GET") {
+    const q = (url.searchParams.get("q") || "").trim();
+    if (!q || q.length > 100) return json({ ids: [] });
+    const pattern = "%" + q.replace(/[\\%_]/g, (c) => "\\" + c) + "%";
+    const result = await env.DB.prepare(
+      "SELECT id FROM records WHERE kind='note' AND (json_extract(data,'$.title') LIKE ?1 ESCAPE '\\' OR json_extract(data,'$.plain') LIKE ?1 ESCAPE '\\') ORDER BY updated_at DESC LIMIT 500",
+    )
+      .bind(pattern)
+      .all<{ id: string }>();
+    return json({ ids: result.results.map((r) => r.id) });
   }
   if (path === "/api/mutate" && method === "POST") {
     const d = await body(req);
@@ -199,6 +247,25 @@ async function route(req: Request, env: Env): Promise<Response> {
       .bind(d.mutationId)
       .first<{ result: string }>();
     if (prior) return json({ record: JSON.parse(prior.result) });
+    // partial：客户端没有下载正文，只改了标题、笔记本、标签等。正文沿用服务器上
+    // 同一版本的正文；版本已变化时按冲突处理。
+    if (d.partial === true && d.kind === "note" && d.baseVersion > 0) {
+      const base = await env.DB.prepare(
+        "SELECT data FROM records WHERE id=? AND kind='note' AND version=?",
+      )
+        .bind(d.id, d.baseVersion)
+        .first<{ data: string }>();
+      if (!base) {
+        const current = await env.DB.prepare("SELECT * FROM records WHERE id=?")
+          .bind(d.id)
+          .first();
+        return json(
+          { error: "版本冲突", current: current ? decode(current) : null },
+          409,
+        );
+      }
+      d.data = { ...d.data, body: JSON.parse(base.data).body };
+    }
     const data = validateData(d.kind as Kind, d.data);
     const ids = assetIds(data.body);
     if (ids.length > 40) return json({ error: "单篇笔记最多 40 张图片" }, 400);
