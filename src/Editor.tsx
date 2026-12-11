@@ -7,6 +7,7 @@ import {
   useEditor,
   type NodeViewProps,
 } from "@tiptap/react";
+import { NodeSelection } from "@tiptap/pm/state";
 import StarterKit from "@tiptap/starter-kit";
 import Highlight from "@tiptap/extension-highlight";
 import TaskList from "@tiptap/extension-task-list";
@@ -36,6 +37,14 @@ import { imageBlob, importImage, saveBody } from "./db";
 import { ask } from "./dialog";
 import { ImeInput } from "./ImeInput";
 import type { LocalRecord, DocNode } from "./types";
+import {
+  IMAGE_SIZES,
+  MIN_WIDTH,
+  MAX_WIDTH,
+  MULTI_WIDTH,
+  DEFAULT_WIDTH,
+  imageFrameCss,
+} from "./imageSize";
 /**
  * 全屏查看图片。挂到 body 上，避免被编辑器里的定位/滚动容器困住。
  * 打开时（openLightbox）压入一条历史记录，iPhone 上的左滑返回、浏览器返回键都会关闭它；
@@ -105,9 +114,15 @@ function ImageView({
   getPos,
 }: NodeViewProps) {
   const [src, setSrc] = useState(""),
+    [mime, setMime] = useState(""),
+    [natural, setNatural] = useState(0),
     [error, setError] = useState(""),
     [retry, setRetry] = useState(0),
-    [expanded, setExpanded] = useState(false);
+    [expanded, setExpanded] = useState(false),
+    [more, setMore] = useState(false);
+  useEffect(() => {
+    if (!selected) setMore(false);
+  }, [selected]);
   /** 在图片前/后插入空段落并把光标放进去；手机上光标很难停到图片上方。 */
   function insertParagraph(before: boolean) {
     const pos = getPos();
@@ -120,6 +135,34 @@ function ImageView({
       .focus()
       .run();
   }
+  function remove() {
+    const pos = getPos();
+    if (typeof pos !== "number") return;
+    editor
+      .chain()
+      .deleteRange({ from: pos, to: pos + node.nodeSize })
+      .focus()
+      .run();
+  }
+  function download() {
+    if (!src) return;
+    const ext =
+      {
+        "image/jpeg": "jpg",
+        "image/png": "png",
+        "image/gif": "gif",
+        "image/webp": "webp",
+      }[mime] || "png";
+    const a = document.createElement("a");
+    a.href = src;
+    a.download =
+      (node.attrs.alt || "图片-" + String(node.attrs.assetId).slice(0, 8))
+        .replace(/[/\\:*?"<>|]/g, "_")
+        .slice(0, 80) +
+      "." +
+      ext;
+    a.click();
+  }
   function openLightbox() {
     history.pushState({ lightbox: true }, "");
     setExpanded(true);
@@ -131,7 +174,10 @@ function ImageView({
     imageBlob(String(node.attrs.assetId))
       .then((b) => {
         url = URL.createObjectURL(b);
-        if (active) setSrc(url);
+        if (active) {
+          setSrc(url);
+          setMime(b.type);
+        }
       })
       .catch((e) => setError(e.message));
     return () => {
@@ -139,6 +185,11 @@ function ImageView({
       if (url) URL.revokeObjectURL(url);
     };
   }, [node.attrs.assetId, retry]);
+  const width = Number(node.attrs.width) || DEFAULT_WIDTH;
+  const original = natural
+    ? Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, natural))
+    : 0;
+  const keep = (e: { preventDefault(): void }) => e.preventDefault();
   return (
     <NodeViewWrapper
       className={"note-image " + (selected ? "selected" : "")}
@@ -150,7 +201,7 @@ function ImageView({
           loading="lazy"
           decoding="async"
           alt={node.attrs.alt || "笔记图片"}
-          style={{ width: node.attrs.width || 640 }}
+          onLoad={(e) => setNatural(e.currentTarget.naturalWidth)}
           onDoubleClick={openLightbox}
         />
       ) : (
@@ -168,33 +219,63 @@ function ImageView({
           onClose={() => setExpanded(false)}
         />
       )}
+      {node.attrs.alt && <figcaption>{node.attrs.alt}</figcaption>}
       {selected && editor.isEditable && (
-        <div className="image-controls">
-          <button onClick={() => insertParagraph(true)}>在上方插入文字</button>
-          <button onClick={() => insertParagraph(false)}>在下方插入文字</button>
-          <button onClick={openLightbox}>查看大图</button>
-          <label>
-            宽度{" "}
-            <input
-              type="range"
-              min="100"
-              max="1000"
-              step="20"
-              value={node.attrs.width || 640}
-              onChange={(e) =>
-                updateAttributes({ width: Number(e.target.value) })
-              }
-            />
-          </label>
-          <ImeInput
-            aria-label="图片说明"
-            placeholder="图片说明"
-            value={node.attrs.alt || ""}
-            onCommit={(alt) => updateAttributes({ alt })}
-          />
+        <div className="image-menu" role="toolbar" aria-label="图片操作">
+          <div className="image-menu-row" onMouseDown={keep}>
+            {IMAGE_SIZES.map((s) => (
+              <button
+                key={s.label}
+                aria-pressed={width === s.width}
+                title={`宽 ${s.width}px`}
+                onClick={() => updateAttributes({ width: s.width })}
+              >
+                {s.label}
+              </button>
+            ))}
+            <button
+              aria-pressed={!!original && width === original}
+              title={original ? `原始宽度 ${natural}px` : "原始宽度"}
+              disabled={!original}
+              onClick={() => updateAttributes({ width: original })}
+            >
+              原始
+            </button>
+            <button onClick={openLightbox}>大图</button>
+            <button disabled={!src} onClick={download}>
+              下载
+            </button>
+            <button className="danger" onClick={remove}>
+              删除
+            </button>
+            <button
+              aria-expanded={more}
+              aria-label="更多图片操作"
+              onClick={() => setMore((x) => !x)}
+            >
+              {more ? "收起" : "更多"}
+            </button>
+          </div>
+          {more && (
+            <div className="image-menu-more">
+              <ImeInput
+                aria-label="图片说明"
+                placeholder="图片说明"
+                value={node.attrs.alt || ""}
+                onCommit={(alt) => updateAttributes({ alt })}
+              />
+              <div className="image-menu-row" onMouseDown={keep}>
+                <button onClick={() => insertParagraph(true)}>
+                  在上方插入文字
+                </button>
+                <button onClick={() => insertParagraph(false)}>
+                  在下方插入文字
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
-      {node.attrs.alt && <figcaption>{node.attrs.alt}</figcaption>}
     </NodeViewWrapper>
   );
 }
@@ -210,7 +291,10 @@ const NoteImage = ImageExtension.extend({
     return [];
   },
   addNodeView() {
-    return ReactNodeViewRenderer(ImageView);
+    // 宽度设在 Tiptap 包的外层元素上：它是行内块，相邻图片才能并排，百分比宽度也有参照。
+    return ReactNodeViewRenderer(ImageView, {
+      attrs: ({ node }) => ({ style: imageFrameCss(node.attrs.width) }),
+    });
   },
 });
 const extensions = () => [
@@ -316,17 +400,29 @@ export function NoteEditor({
   });
   async function addImages(files: File[]) {
     if (!editor) return;
+    // 一次加入多张时默认用“中”号，两张一行并排；单张仍用“大”号。
+    const width = files.length > 1 ? MULTI_WIDTH : DEFAULT_WIDTH;
     for (const file of files) {
       try {
         const id = await importImage(file);
-        editor
-          .chain()
-          .focus()
-          .insertContent({
-            type: "image",
-            attrs: { assetId: id, src: "asset:" + id, width: 640 },
-          })
-          .run();
+        const image = {
+          type: "image",
+          attrs: { assetId: id, src: "asset:" + id, width },
+        };
+        // 选中了一张图片时接在它后面插入，而不是把它替换掉，这样新图能和它并排。
+        const { selection } = editor.state;
+        if (
+          selection instanceof NodeSelection &&
+          selection.node.type.name === "image"
+        ) {
+          const at = selection.to;
+          editor
+            .chain()
+            .focus()
+            .insertContentAt(at, image)
+            .setNodeSelection(at)
+            .run();
+        } else editor.chain().focus().insertContent(image).run();
       } catch (e) {
         onError(e instanceof Error ? e.message : "图片上传失败");
       }
