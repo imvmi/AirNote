@@ -1,6 +1,7 @@
 import { ImeInput } from "./ImeInput";
 import {
   useEffect,
+  useRef,
   useMemo,
   useState,
   useSyncExternalStore,
@@ -38,6 +39,8 @@ import {
   db,
   createRecord,
   editRecord,
+  discardIfBlank,
+  discardStaleBlanks,
   getMeta,
   setMeta,
   imageBlob,
@@ -47,6 +50,8 @@ import {
   assetIds,
   textOf,
   normalized,
+  isUnsavedBlank,
+  needsSync,
   type LocalRecord,
   type RecordItem,
 } from "./types";
@@ -191,7 +196,7 @@ export default function App() {
   const editable = useEditLock(selected);
   const status = useSyncExternalStore(subscribeSync, syncSnapshot);
   const syncMessage =
-    status.phase === "idle" && records.some((r) => r.dirty)
+    status.phase === "idle" && records.some(needsSync)
       ? "本机修改待同步"
       : status.message;
   const notify = (s: string) => setToast(s);
@@ -205,8 +210,17 @@ export default function App() {
     return () => window.removeEventListener("sw-update", f);
   }, []);
   useEffect(() => {
-    if (signed) return startSync();
+    if (!signed) return;
+    void discardStaleBlanks();
+    return startSync();
   }, [signed]);
+  // 离开一篇什么都没写的新笔记时把它丢掉，不留空白笔记。
+  const previous = useRef(selected);
+  useEffect(() => {
+    const prev = previous.current;
+    previous.current = selected;
+    if (prev && prev !== selected) void discardIfBlank(prev);
+  }, [selected]);
   useEffect(() => {
     if (!toast) return;
     const t = setTimeout(() => setToast(""), 6000);
@@ -241,9 +255,11 @@ export default function App() {
         ? "本机保存失败"
         : note?.error
           ? "同步失败"
-          : note?.dirty
-            ? "已保存到本机"
-            : "已同步";
+          : note && isUnsavedBlank(note)
+            ? "空白笔记不会保存"
+            : note?.dirty
+              ? "已保存到本机"
+              : "已同步";
   const offlineReady =
     pinned &&
     !!note &&
@@ -371,7 +387,7 @@ export default function App() {
     });
   }
   async function logout() {
-    const dirty = records.some((r) => r.dirty);
+    const dirty = records.some(needsSync);
     if (
       dirty &&
       !(await confirmAction("还有未同步内容。退出后将保留本机草稿，确定退出？"))
@@ -602,7 +618,7 @@ export default function App() {
                 <time>{date(n.updated_at)}</time>
                 {n.data.conflictOf ? (
                   <span className="conflict-label">冲突副本</span>
-                ) : n.dirty ? (
+                ) : needsSync(n) ? (
                   <span className={n.error ? "error-text" : "pending"}>
                     {n.error ? "同步失败" : "待同步"}
                   </span>

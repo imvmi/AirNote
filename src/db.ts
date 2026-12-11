@@ -1,6 +1,7 @@
 import Dexie, { type EntityTable } from "dexie";
 import {
   emptyDoc,
+  isUnsavedBlank,
   type LocalRecord,
   type Asset,
   type NoteData,
@@ -40,6 +41,30 @@ export async function createRecord(
   });
   triggerSync();
   return id;
+}
+/** 离开一篇从未同步、也什么都没写的新笔记时，直接从本机删掉。 */
+export async function discardIfBlank(id: string) {
+  await db.transaction("rw", db.records, async () => {
+    const r = await db.records.get(id);
+    if (r && isUnsavedBlank(r)) await db.records.delete(id);
+  });
+}
+/** 启动时清理上次留下的空白新笔记；正被其他标签页打开的不动。 */
+export async function discardStaleBlanks() {
+  const blanks = (await db.records.toArray()).filter(isUnsavedBlank);
+  for (const r of blanks) {
+    if (!navigator.locks) {
+      await discardIfBlank(r.id);
+      continue;
+    }
+    await navigator.locks.request(
+      "qingjian-edit-" + r.id,
+      { ifAvailable: true },
+      async (lock) => {
+        if (lock) await discardIfBlank(r.id);
+      },
+    );
+  }
 }
 export async function editRecord(
   id: string,

@@ -1,5 +1,10 @@
 import { db, getMeta, setMeta } from "./db";
-import { assetIds, type RecordItem, type LocalRecord } from "./types";
+import {
+  assetIds,
+  needsSync,
+  type RecordItem,
+  type LocalRecord,
+} from "./types";
 export type SyncState = {
   phase: "idle" | "syncing" | "offline" | "auth" | "error";
   message: string;
@@ -58,7 +63,7 @@ export async function sync() {
     status("syncing", "正在同步");
     try {
       await api("/me");
-      const dirty = (await db.records.toArray()).filter((r) => r.dirty);
+      const dirty = (await db.records.toArray()).filter(needsSync);
       for (const sent of dirty) {
         try {
           for (const id of assetIds(sent.data.body)) {
@@ -127,7 +132,7 @@ export async function sync() {
       const now = new Date().toISOString();
       await setMeta("lastSync", now);
       state = { ...state, lastSync: now };
-      const remaining = (await db.records.toArray()).some((r) => r.dirty);
+      const remaining = (await db.records.toArray()).some(needsSync);
       status("idle", remaining ? "本机修改待同步" : "已同步");
       if (remaining) setTimeout(() => void sync(), 1500);
     } catch (e) {

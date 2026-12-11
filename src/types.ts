@@ -74,3 +74,28 @@ export function assetIds(n?: DocNode): string[] {
 }
 export const normalized = (s: string) =>
   s.normalize("NFKC").toLocaleLowerCase();
+/** 只有空段落/空标题的正文：没有文字、图片、表格、分隔线、待办等任何内容。 */
+function blankBody(n?: DocNode): boolean {
+  if (!n?.content) return true;
+  return n.content.every(
+    (c) =>
+      (c.type === "paragraph" || c.type === "heading") &&
+      (c.content || []).every(
+        (t) => t.type === "text" && !(t.text || "").trim(),
+      ),
+  );
+}
+/** 从未同步过、也什么都没写的新笔记：不上传，离开后丢弃。 */
+export function isUnsavedBlank(r: LocalRecord): boolean {
+  return (
+    r.kind === "note" &&
+    r.version === 0 &&
+    !r.deleted_at &&
+    !r.data.title.trim() &&
+    !r.data.favorite &&
+    !r.data.conflictOf &&
+    blankBody(r.data.body)
+  );
+}
+/** 需要上传到服务器的本机修改。 */
+export const needsSync = (r: LocalRecord) => !!r.dirty && !isUnsavedBlank(r);
