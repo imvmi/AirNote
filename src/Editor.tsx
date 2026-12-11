@@ -102,11 +102,24 @@ function ImageView({
   updateAttributes,
   selected,
   editor,
+  getPos,
 }: NodeViewProps) {
   const [src, setSrc] = useState(""),
     [error, setError] = useState(""),
     [retry, setRetry] = useState(0),
     [expanded, setExpanded] = useState(false);
+  /** 在图片前/后插入空段落并把光标放进去；手机上光标很难停到图片上方。 */
+  function insertParagraph(before: boolean) {
+    const pos = getPos();
+    if (typeof pos !== "number") return;
+    const at = before ? pos : pos + node.nodeSize;
+    editor
+      .chain()
+      .insertContentAt(at, { type: "paragraph" })
+      .setTextSelection(at + 1)
+      .focus()
+      .run();
+  }
   function openLightbox() {
     history.pushState({ lightbox: true }, "");
     setExpanded(true);
@@ -157,6 +170,8 @@ function ImageView({
       )}
       {selected && editor.isEditable && (
         <div className="image-controls">
+          <button onClick={() => insertParagraph(true)}>在上方插入文字</button>
+          <button onClick={() => insertParagraph(false)}>在下方插入文字</button>
           <button onClick={openLightbox}>查看大图</button>
           <label>
             宽度{" "}

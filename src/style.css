@@ -838,6 +838,17 @@ button.primary:hover {
   margin-top: 7px;
   border-radius: 6px;
 }
+.ProseMirror-gapcursor:after {
+  border-top-color: var(--text);
+}
+.image-controls button {
+  min-height: 30px;
+  padding: 4px 10px;
+  border-radius: 5px;
+  background: var(--surface);
+  border: 1px solid var(--line-2);
+  font-size: 12px;
+}
 .image-controls label {
   display: flex;
   align-items: center;
