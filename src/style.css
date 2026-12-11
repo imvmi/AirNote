@@ -811,12 +811,20 @@ button.primary:hover {
   border-radius: 4px;
   padding: 4px 7px;
 }
+/*
+ * 图片是行内块：相邻两张能并排，放不下时自动换行。Tiptap 给每个图片节点包的外层
+ * .react-renderer 才是排版单位，宽度由 imageFrameCss 设置在它上面。
+ */
+.prose .react-renderer.node-image {
+  display: inline-block;
+  vertical-align: top;
+  margin: 12px 12px 12px 0;
+}
 .note-image {
-  margin: 24px 0;
-  max-width: 100%;
+  position: relative;
 }
 .note-image img {
-  max-width: 100%;
+  width: 100%;
   height: auto;
   border-radius: 7px;
   display: block;
@@ -830,38 +838,65 @@ button.primary:hover {
   margin-top: 8px;
   text-align: center;
 }
-.image-controls {
-  display: flex;
-  gap: 12px;
-  flex-wrap: wrap;
-  background: var(--fill-2);
-  padding: 10px;
-  font-size: 11px;
-  margin-top: 7px;
-  border-radius: 6px;
-}
 .ProseMirror-gapcursor:after {
   border-top-color: var(--text);
 }
-.image-controls button {
-  min-height: 30px;
-  padding: 4px 10px;
-  border-radius: 5px;
+/* 选中图片时浮在图片下方的精简菜单：小 | 中 | 大 | 原始 | 大图 | 下载 | 删除 | 更多 */
+.image-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 20;
+  width: max-content;
+  max-width: min(420px, calc(100vw - 32px));
   background: var(--surface);
   border: 1px solid var(--line-2);
-  font-size: 12px;
+  border-radius: 6px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
+  padding: 4px 6px;
+  font-size: 13px;
+  line-height: 1.4;
 }
-.image-controls label {
+.image-menu-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 5px;
 }
-.image-controls input {
+.image-menu-row button {
+  color: var(--accent);
+  padding: 4px 7px;
+  border-radius: 4px;
+  min-height: 28px;
+}
+.image-menu-row button + button {
+  border-left: 1px solid var(--line-2);
+  border-radius: 0;
+}
+.image-menu-row button:hover:not(:disabled) {
+  background: var(--fill-2);
+}
+.image-menu-row button[aria-pressed="true"] {
+  color: var(--text);
+  font-weight: 600;
+}
+.image-menu-row button:disabled {
+  color: var(--text-4);
+}
+.image-menu-row button.danger {
+  color: var(--danger);
+}
+.image-menu-more {
+  border-top: 1px solid var(--line);
+  margin-top: 4px;
+  padding-top: 6px;
+}
+.image-menu-more input {
+  width: 100%;
   font-size: 12px;
-  max-width: 180px;
   border: 1px solid var(--line-2);
   border-radius: 3px;
-  padding: 4px;
+  padding: 4px 6px;
+  margin-bottom: 4px;
 }
 .image-placeholder {
   background: var(--fill-2);
@@ -1561,7 +1596,7 @@ button.primary:hover {
   .prose table {
     min-width: 330px;
   }
-  .image-controls input {
+  .image-menu-more input {
     font-size: 16px;
   }
 }

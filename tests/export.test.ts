@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, it, expect } from "vitest";
 import { markdown } from "../src/export";
 const p = (text: string) => ({
@@ -36,5 +37,20 @@ describe("Markdown export", () => {
         content: [{ type: "text", text: "a * b;\n```" }],
       }),
     ).toBe("````js\na * b;\n```\n````\n\n");
+  });
+});
+describe("Markdown export of images", () => {
+  it("puts adjacent images on one line so they render side by side", () => {
+    const img = (id: string) => ({
+      type: "image",
+      attrs: { assetId: id, alt: id },
+    });
+    const value = markdown({
+      type: "doc",
+      content: [img("a"), img("b"), p("文字"), img("c")],
+    });
+    expect(value).toBe(
+      `![a](${location.origin}/api/assets/a) ![b](${location.origin}/api/assets/b)\n\n文字\n\n![c](${location.origin}/api/assets/c)\n\n`,
+    );
   });
 });

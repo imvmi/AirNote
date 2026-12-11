@@ -1,5 +1,6 @@
 import type { DocNode, LocalRecord } from "./types";
 import { imageBlob } from "./db";
+import { imageFrameWidth } from "./imageSize";
 const escape = (s: string) =>
   s.replace(
     /[&<>"']/g,
@@ -37,7 +38,10 @@ async function html(n: DocNode): Promise<string> {
       reader.onerror = reject;
       reader.readAsDataURL(blob);
     });
-    return `<figure><img style="max-width:100%" width="${Number(n.attrs?.width) || 640}" src="${data}" alt="${escape(String(n.attrs?.alt || ""))}"></figure>`;
+    const frame = imageFrameWidth(n.attrs?.width);
+    const alt = escape(String(n.attrs?.alt || ""));
+    // 行内块：相邻图片与编辑器里一样并排。
+    return `<figure style="display:inline-block;vertical-align:top;margin:0 12px 16px 0;width:${frame.width};max-width:${frame.maxWidth}"><img style="width:100%;height:auto" src="${data}" alt="${alt}">${alt ? `<figcaption style="font-size:12px;color:#777;text-align:center">${alt}</figcaption>` : ""}</figure>`;
   }
   if (n.type === "hardBreak") return "<br>";
   if (n.type === "horizontalRule") return "<hr>";
@@ -67,7 +71,14 @@ export function markdown(n: DocNode): string {
   let t =
     n.type === "text"
       ? (n.text || "").replace(/([\\`*_{}\[\]<>])/g, "\\$1")
-      : children.map(markdown).join("");
+      : children
+          .map((c, i) =>
+            // 相邻图片放在同一行，Markdown 渲染时也会并排。
+            c.type === "image" && children[i + 1]?.type === "image"
+              ? markdown(c).trimEnd() + " "
+              : markdown(c),
+          )
+          .join("");
   for (const m of n.marks || []) {
     if (m.type === "bold") t = `**${t}**`;
     if (m.type === "italic") t = `*${t}*`;
