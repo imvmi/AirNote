@@ -1309,6 +1309,9 @@ button.primary:hover {
     margin: 0 16px;
   }
 }
+.sidebar-scrim {
+  display: none;
+}
 @media (max-width: 800px) {
   .app {
     grid-template-columns: 285px minmax(0, 1fr);
@@ -1321,16 +1324,25 @@ button.primary:hover {
     width: 250px;
     z-index: 80;
     transform: translateX(-100%);
-    transition: transform 0.2s;
+    transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+    touch-action: pan-y;
   }
   .sidebar-open .sidebar {
     transform: none;
   }
   .sidebar-scrim {
+    display: block;
     position: fixed;
     inset: 0;
     background: var(--overlay);
     z-index: 75;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s;
+  }
+  .sidebar-open .sidebar-scrim {
+    opacity: 1;
+    pointer-events: auto;
   }
   .mobile-only {
     display: inline-flex;

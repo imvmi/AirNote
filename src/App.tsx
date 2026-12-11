@@ -66,6 +66,7 @@ import { NoteEditor } from "./Editor";
 import { ConflictReview } from "./ConflictReview";
 import { exportNote } from "./export";
 import { useEditLock } from "./useEditLock";
+import { useSidebarSwipe } from "./useSidebarSwipe";
 import { ask, confirmAction } from "./dialog";
 const date = (s: string) =>
   new Date(s).toLocaleDateString("zh-CN", { month: "short", day: "numeric" });
@@ -202,6 +203,7 @@ export default function App() {
   const [purging, setPurging] = useState(false);
   useEffect(() => setVisibleCount(50), [filter, query]);
   const editable = useEditLock(selected);
+  useSidebarSwipe(sidebar, setSidebar);
   const status = useSyncExternalStore(subscribeSync, syncSnapshot);
   const syncMessage =
     status.phase === "idle" && records.some(needsSync)
@@ -433,9 +435,11 @@ export default function App() {
         (sidebar ? " sidebar-open" : "")
       }
     >
-      {sidebar && (
-        <div className="sidebar-scrim" onClick={() => setSidebar(false)} />
-      )}
+      <div
+        className="sidebar-scrim"
+        aria-hidden="true"
+        onClick={() => setSidebar(false)}
+      />
       <aside className="sidebar">
         <div className="brand">
           <span className="brand-mark">
