@@ -626,6 +626,21 @@ button.primary:hover {
   border-radius: 10px;
   z-index: 50;
 }
+.menu-backdrop,
+.menu-backdrop:hover {
+  position: fixed;
+  inset: 0;
+  z-index: 49;
+  width: auto;
+  height: auto;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  cursor: default;
+  -webkit-tap-highlight-color: transparent;
+}
 .dropdown button {
   width: 100%;
   justify-content: flex-start;
@@ -1448,9 +1463,6 @@ button.primary:hover {
     height: 52px;
     padding: 0 14px;
   }
-  .note-topbar > .mobile-only {
-    display: none;
-  }
   .category-edit {
     opacity: 1;
   }
@@ -1486,11 +1498,22 @@ button.primary:hover {
   .has-selection .note-list {
     display: none;
   }
+  /* 右滑返回时，列表垫在正文下面跟着露出来 */
+  .has-selection.swiping-back .note-list {
+    display: flex;
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+  }
+  .swiping-back .workspace {
+    position: relative;
+    z-index: 1;
+  }
   .list-heading {
     padding: calc(20px + env(safe-area-inset-top)) 18px 15px;
   }
   .list-heading h1 {
-    font-size: 23px;
+    font-size: 24px;
   }
   .list-heading .icon {
     width: 38px;
@@ -1510,26 +1533,23 @@ button.primary:hover {
     padding: 11px 14px 12px;
   }
   .row-title strong {
-    font-size: 16px;
+    font-size: 17px;
   }
   .row-title time {
-    font-size: 12px;
+    font-size: 12.5px;
   }
   .note-row p {
-    font-size: 13.5px;
+    font-size: 14.5px;
     line-height: 1.6;
     margin-top: 4px;
   }
   .month-label {
     padding: 14px 14px 4px;
-    font-size: 12px;
+    font-size: 12.5px;
   }
   .note-topbar {
     height: calc(52px + env(safe-area-inset-top));
     padding-top: env(safe-area-inset-top);
-  }
-  .note-topbar > .mobile-only {
-    display: inline-flex;
   }
   .note-actions {
     gap: 2px;
@@ -1542,15 +1562,18 @@ button.primary:hover {
     padding: 12px 18px 50px;
   }
   .note-title {
-    font-size: 22px;
+    font-size: 24px;
     margin-top: 4px;
   }
   .note-properties {
     margin-bottom: 8px;
     gap: 6px;
   }
+  .note-properties select,
+  .tag-chip {
+    font-size: 14px;
+  }
   .note-properties select {
-    font-size: 13px;
     padding: 4px;
   }
   .toolbar {
@@ -1579,18 +1602,30 @@ button.primary:hover {
     flex-shrink: 0;
   }
   .prose {
-    font-size: 16px;
+    font-size: 17px;
     min-height: 350px;
     line-height: 1.7;
   }
+  .prose h3 {
+    font-size: 18.5px;
+  }
   .prose h2 {
-    font-size: 20px;
+    font-size: 21px;
   }
   .prose h1 {
-    font-size: 23px;
+    font-size: 24px;
+  }
+  .doc-meta {
+    font-size: 13px;
+  }
+  .dropdown {
+    width: 250px;
+  }
+  .dropdown button {
+    font-size: 15px;
   }
   .document-footer {
-    font-size: 11px;
+    font-size: 12px;
     padding: 11px 22px calc(11px + env(safe-area-inset-bottom));
   }
   .modal-overlay {
