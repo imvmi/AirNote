@@ -219,6 +219,7 @@ button.primary:hover {
   display: flex;
   flex-direction: column;
   padding: 30px 16px 0;
+  overflow-x: hidden;
   overflow-y: auto;
 }
 .brand {
@@ -325,6 +326,11 @@ button.primary:hover {
   opacity: 1;
 }
 .category-row .nav-item {
+  padding-right: 12px;
+}
+/* 「管理」按钮只在悬停/聚焦时出现，平时不为它预留位置，名称能显示得更全 */
+.category-row:hover .nav-item,
+.category-row:focus-within .nav-item {
   padding-right: 38px;
 }
 .tags-nav {
@@ -1377,6 +1383,17 @@ button.primary:hover {
   .sidebar {
     padding: 24px 12px 0;
   }
+  .sidebar > .brand {
+    gap: 7px;
+  }
+  .sidebar .brand-mark {
+    width: 34px;
+    height: 34px;
+  }
+  .sidebar .brand strong {
+    font-size: 21px;
+    letter-spacing: 2px;
+  }
   .document {
     padding: 16px 28px 70px;
   }
@@ -1453,6 +1470,9 @@ button.primary:hover {
   }
   .category-edit {
     opacity: 1;
+  }
+  .category-row .nav-item {
+    padding-right: 38px;
   }
   .toolbar button {
     height: 34px;
@@ -1816,4 +1836,54 @@ button.primary:hover {
   margin: 0 16px 8px;
   font-size: 12px;
   color: var(--text-3);
+}
+
+/* 滚动条：细、跟随主题，平时几乎看不见，悬停滚动区域时才显出来。
+   macOS「始终显示滚动条」或 Windows 下系统默认滚动条又粗又亮，PWA 窗口里尤其显眼。 */
+:root {
+  --scroll-thumb: #00000026;
+  --scroll-thumb-hover: #00000047;
+}
+:root[data-theme="dark"] {
+  --scroll-thumb: #ffffff2e;
+  --scroll-thumb-hover: #ffffff47;
+}
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+  background: transparent;
+}
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 8px;
+  background-clip: padding-box;
+  background-color: transparent;
+}
+:hover::-webkit-scrollbar-thumb {
+  background-color: var(--scroll-thumb);
+}
+::-webkit-scrollbar-thumb:hover,
+::-webkit-scrollbar-thumb:active {
+  background-color: var(--scroll-thumb-hover);
+}
+/* 侧边栏更窄一点，给笔记本名称多留位置 */
+.sidebar::-webkit-scrollbar {
+  width: 6px;
+}
+.sidebar::-webkit-scrollbar-thumb {
+  border-width: 1px;
+}
+/* Firefox 等不支持 ::-webkit-scrollbar 的浏览器 */
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+  }
+  *:hover {
+    scrollbar-color: var(--scroll-thumb) transparent;
+  }
 }
