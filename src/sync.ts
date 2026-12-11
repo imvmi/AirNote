@@ -1,4 +1,4 @@
-import { clearLocalData, db, getMeta, setMeta } from "./db";
+import { clearLocalData, db, flushEdits, getMeta, setMeta } from "./db";
 import {
   assetIds,
   needsSync,
@@ -75,18 +75,44 @@ async function expireSession() {
   await setMeta("signedIn", false);
   window.dispatchEvent(new CustomEvent("session-expired", { detail: kept }));
 }
+/**
+ * full：推送本机修改，再拉取服务器变化。push：只推送，用于编辑中的定时上传，
+ * 服务器变化留给下一次定时同步去拉，每次保存只调用一次接口。
+ */
+export type SyncMode = "full" | "push";
 let running: Promise<void> | undefined;
-export async function sync() {
-  if (running) return running;
+let queued: { mode: SyncMode; promise: Promise<void> } | undefined;
+/** 最近一次完整同步拉到的变化条数，定时同步据此决定下次间隔。 */
+let lastPulled = 0;
+export const pulledInLastSync = () => lastPulled;
+export function sync(mode: SyncMode = "full"): Promise<void> {
+  if (running) {
+    // 正在同步时再次请求：排一次在后面，期间的多次请求合并，任一次要求拉取就拉取。
+    if (queued) {
+      if (mode === "full") queued.mode = "full";
+    } else {
+      const next = { mode, promise: Promise.resolve() };
+      next.promise = running
+        .catch(() => {})
+        .then(() => {
+          queued = undefined;
+          return sync(next.mode);
+        });
+      queued = next;
+    }
+    return queued.promise;
+  }
   const work = async () => {
     if (!navigator.onLine) {
       status("offline", "离线 · 内容保存在本机");
       return;
     }
+    const dirty = (await db.records.toArray()).filter(needsSync);
+    // 只推送且没有待上传的修改：什么都不用做，不发请求。
+    if (mode === "push" && !dirty.length) return;
     status("syncing", "正在同步");
     try {
-      await api("/me");
-      const dirty = (await db.records.toArray()).filter(needsSync);
+      // 不再单独调用 /me 检查登录：/mutate 和 /changes 在会话失效时同样返回 session_invalid。
       for (const sent of dirty) {
         try {
           for (const id of assetIds(sent.data.body)) {
@@ -126,8 +152,8 @@ export async function sync() {
             else await db.records.put({ ...current, version: record.version });
           });
         } catch (e) {
-          if (e instanceof ApiError && isSessionInvalid(e.status, e.data))
-            throw e;
+          // 登录问题与这条记录无关，不在记录上标错误。
+          if (e instanceof ApiError && e.status === 401) throw e;
           if (e instanceof ApiError && e.status === 409) {
             await preserveConflict(sent.id, e.data.current);
             continue;
@@ -138,6 +164,13 @@ export async function sync() {
           throw e;
         }
       }
+      if (mode === "push") {
+        const remaining = (await db.records.toArray()).some(needsSync);
+        status("idle", remaining ? "本机修改待同步" : "已同步");
+        if (remaining) setTimeout(() => void sync("push"), 1500);
+        return;
+      }
+      let pulled = 0;
       let cursor = await getMeta("cursor", 0);
       let until: number | undefined;
       while (true) {
@@ -146,6 +179,7 @@ export async function sync() {
         );
         until = result.until;
         const changes = result.changes as RecordItem[];
+        pulled += changes.length;
         // 本机已经下载过正文的笔记（打开过或设为离线可用）有新版本时，连正文一起更新。
         const loaded = new Set(
           (await db.records.bulkGet(changes.map((c) => c.id)))
@@ -182,12 +216,13 @@ export async function sync() {
         cursor = result.cursor;
         if (!result.more) break;
       }
+      lastPulled = pulled;
       const now = new Date().toISOString();
       await setMeta("lastSync", now);
       state = { ...state, lastSync: now };
       const remaining = (await db.records.toArray()).some(needsSync);
       status("idle", remaining ? "本机修改待同步" : "已同步");
-      if (remaining) setTimeout(() => void sync(), 1500);
+      if (remaining) setTimeout(() => void sync("push"), 1500);
     } catch (e) {
       if (e instanceof ApiError && isSessionInvalid(e.status, e.data)) {
         status("auth", "登录已失效");
@@ -341,24 +376,70 @@ export async function preserveConflict(id: string, remote: RecordItem | null) {
     else await db.records.delete(id);
   });
 }
+/** 没有新变化时，定时同步的间隔逐步拉长：1 分钟、2 分钟、5 分钟。 */
+const POLL_INTERVALS = [60000, 120000, 300000];
+/**
+ * 同步时机：
+ * - 页面可见时定时同步，一有变化或本机操作就回到 1 分钟；页面隐藏时不同步。
+ * - 页面切到后台或关闭前，先把还在等待的修改推送上去。
+ * - 回到页面、恢复联网、手动同步时立刻完整同步一次。
+ * - 编辑时只推送（停顿 5 秒或最多 10 秒一次），服务器变化留给定时同步去拉。
+ */
 export function startSync() {
-  const onSync = () => void sync();
-  const visible = () => {
-    if (!document.hidden) onSync();
+  let level = 0,
+    poll: ReturnType<typeof setTimeout> | undefined,
+    nextAt = 0,
+    stopped = false;
+  const schedule = () => {
+    clearTimeout(poll);
+    poll = undefined;
+    if (stopped || document.hidden) return;
+    nextAt = Date.now() + POLL_INTERVALS[level];
+    poll = setTimeout(() => void run(), POLL_INTERVALS[level]);
   };
+  const run = async (reset = false) => {
+    clearTimeout(poll);
+    poll = undefined;
+    if (reset) level = 0;
+    if (document.hidden) return;
+    await sync("full");
+    level =
+      reset || pulledInLastSync() > 0
+        ? 0
+        : Math.min(level + 1, POLL_INTERVALS.length - 1);
+    schedule();
+  };
+  const onSync = () => void run(true);
+  const onPush = () => {
+    void sync("push");
+    // 有本机操作：下次拉取不晚于 1 分钟后，但不因持续输入而一直推迟。
+    level = 0;
+    if (!poll || nextAt - Date.now() > POLL_INTERVALS[0]) schedule();
+  };
+  const onOffline = () => void sync();
+  const visible = () => {
+    if (document.hidden) {
+      clearTimeout(poll);
+      poll = undefined;
+      flushEdits();
+    } else void run(true);
+  };
+  const leaving = () => flushEdits();
   window.addEventListener("note-sync", onSync);
+  window.addEventListener("note-push", onPush);
   window.addEventListener("online", onSync);
-  window.addEventListener("offline", onSync);
+  window.addEventListener("offline", onOffline);
+  window.addEventListener("pagehide", leaving);
   document.addEventListener("visibilitychange", visible);
-  const interval = setInterval(() => {
-    if (!document.hidden) onSync();
-  }, 30000);
-  void sync();
+  void run(true);
   return () => {
-    clearInterval(interval);
+    stopped = true;
+    clearTimeout(poll);
     window.removeEventListener("note-sync", onSync);
+    window.removeEventListener("note-push", onPush);
     window.removeEventListener("online", onSync);
-    window.removeEventListener("offline", onSync);
+    window.removeEventListener("offline", onOffline);
+    window.removeEventListener("pagehide", leaving);
     document.removeEventListener("visibilitychange", visible);
   };
 }
