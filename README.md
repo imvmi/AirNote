@@ -101,6 +101,36 @@ npm run deploy
 
 密码保存原值，通过 Worker Secret 仅供服务端读取比较，不存入 D1、前端或日志。修改密码时，同时添加或调大文本变量 `AUTH_VERSION`（默认 `1`），使所有旧会话失效。忘记密码通过有权限的 Cloudflare 账户重新设置 Secret，不设公开找回入口。
 
+### 两步验证（TOTP，可选）
+
+设置 Secret `TOTP_SECRET` 后，登录时除了密码还需要输入验证器 App（Google Authenticator、Microsoft Authenticator、1Password、iOS“密码”App 等）生成的 6 位验证码；不设置则和以前一样只用密码登录。
+
+1. 生成密钥（20 字节随机数，Base32 编码）：
+
+   ```bash
+   node scripts/totp-secret.mjs
+   ```
+
+   会输出一串 32 位密钥和一个 `otpauth://` 链接。密钥只需保存在验证器 App 和 Cloudflare 中，不要提交到仓库或发到聊天里。
+
+2. 添加到验证器 App：选择“手动输入密钥”，账号填 `青笺` 或任意名称，密钥填上一步的 Base32 字符串，类型选“基于时间”（默认 SHA-1、6 位、30 秒）。在 iPhone 上也可以把 `otpauth://` 链接粘贴到备忘录后点开，直接添加到“密码”App。
+
+3. 先确认 App 已经开始显示验证码，再把同一个密钥设为 Worker Secret：
+
+   ```bash
+   npx wrangler secret put TOTP_SECRET
+   ```
+
+   或在 Worker 的“设置 → 变量和机密”添加类型为 **Secret** 的 `TOTP_SECRET`。
+
+4. 如需让已登录的设备也重新登录（输入验证码），同时调大 `AUTH_VERSION`。
+
+说明：
+
+- 允许前后 30 秒的时钟误差；每个验证码只能用一次，用过之后要等下一个。
+- 验证码只在密码正确时才校验；除按 IP 的登录限流外，验证码错误累计 20 次会暂停所有登录 15 分钟。
+- 手机丢失时，用有权限的 Cloudflare 账户删除或更换 `TOTP_SECRET` 即可恢复登录，建议把密钥另行保存在安全的地方作为备份。
+
 部署后在 iPhone Safari 打开域名，通过分享菜单添加到主屏幕，即可像应用一样使用。
 
 ## 结构

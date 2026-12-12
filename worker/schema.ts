@@ -1,9 +1,13 @@
 // 首次请求时自动建表，部署时无需手动执行 SQL。
 // 建表语句直接取自 migrations/，与 `wrangler d1 migrations apply` 保持同一来源。
 import initial from "../migrations/0001_initial.sql";
+import totp from "../migrations/0002_totp.sql";
 import { statements } from "./statements";
 
-const MIGRATIONS: [string, string][] = [["0001_initial.sql", initial]];
+const MIGRATIONS: [string, string][] = [
+  ["0001_initial.sql", initial],
+  ["0002_totp.sql", totp],
+];
 
 let ready: Promise<void> | undefined;
 

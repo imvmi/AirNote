@@ -1,5 +1,6 @@
 import { validateData, uuid, assetIds } from "./validation";
 import { ensureSchema } from "./schema";
+import { base32, verify } from "./totp";
 import { textOf, type RecordItem, type Kind } from "../src/types";
 interface Env {
   DB: D1Database;
@@ -7,6 +8,8 @@ interface Env {
   ASSETS: Fetcher;
   AUTH_USERNAME: string;
   AUTH_PASSWORD?: string;
+  /** 设置后登录需要验证器 App 生成的 6 位验证码（Base32 密钥）。 */
+  TOTP_SECRET?: string;
   AUTH_VERSION: string;
 }
 const json = (data: unknown, status = 200) =>
@@ -109,13 +112,22 @@ async function route(req: Request, env: Env): Promise<Response> {
       return json({ error: "请求来源无效" }, 403);
   }
   if (path === "/api/status" && method === "GET")
-    return json({ configured: !!env.AUTH_PASSWORD });
+    return json({ configured: !!env.AUTH_PASSWORD, totp: !!env.TOTP_SECRET });
   if (path === "/api/login" && method === "POST") {
     if (!env.AUTH_PASSWORD)
       return json(
         {
           error:
             "尚未设置登录密码：请在 Cloudflare Workers 的“设置 → 变量和机密”中添加 Secret AUTH_PASSWORD",
+        },
+        503,
+      );
+    const totpKey = env.TOTP_SECRET ? base32(env.TOTP_SECRET) : null;
+    if (env.TOTP_SECRET && !totpKey)
+      return json(
+        {
+          error:
+            "TOTP_SECRET 格式无效：应为至少 16 位的 Base32 密钥（A–Z、2–7），请重新设置",
         },
         503,
       );
@@ -135,13 +147,45 @@ async function route(req: Request, env: Env): Promise<Response> {
       .bind(key, now + 900000, now, now)
       .run();
     const d = await body(req, 4096);
+    const code = typeof d.code === "string" ? d.code.replace(/\s/g, "") : "";
+    // 先于密码检查，避免旧客户端没带验证码时泄露“密码是否正确”。
+    if (totpKey && !code)
+      return json({ error: "请输入验证码", code: "totp_required" }, 401);
     if (
       typeof d.username !== "string" ||
       typeof d.password !== "string" ||
       !(await equal(d.username, env.AUTH_USERNAME)) ||
       !(await equal(d.password, env.AUTH_PASSWORD))
     )
-      return json({ error: "账号或密码不正确" }, 401);
+      return json(
+        { error: totpKey ? "账号、密码或验证码不正确" : "账号或密码不正确" },
+        401,
+      );
+    if (totpKey) {
+      // 密码正确后才校验验证码；另设一个不分 IP 的失败计数，防止换 IP 猜验证码。
+      const global = await env.DB.prepare(
+        "SELECT count,expires_at FROM login_attempts WHERE key='totp'",
+      ).first<{ count: number; expires_at: number }>();
+      if (global && global.expires_at > now && global.count >= 20)
+        return json({ error: "验证码错误次数过多，请 15 分钟后重试" }, 429);
+      const step = await verify(totpKey, code, now);
+      if (step === null) {
+        await env.DB.prepare(
+          "INSERT INTO login_attempts(key,count,expires_at) VALUES('totp',1,?) ON CONFLICT(key) DO UPDATE SET count=CASE WHEN expires_at<? THEN 1 ELSE count+1 END,expires_at=CASE WHEN expires_at<? THEN excluded.expires_at ELSE expires_at END",
+        )
+          .bind(now + 900000, now, now)
+          .run();
+        return json({ error: "账号、密码或验证码不正确" }, 401);
+      }
+      // 只接受比上次用过的更新的时间步：同一个验证码（或更早的）不能再次登录。
+      const used = await env.DB.prepare(
+        "INSERT INTO auth_state(key,value) VALUES('totp_step',?1) ON CONFLICT(key) DO UPDATE SET value=excluded.value WHERE excluded.value>auth_state.value",
+      )
+        .bind(step)
+        .run();
+      if (!used.meta.changes)
+        return json({ error: "该验证码已使用，请等待下一个验证码" }, 401);
+    }
     const value = crypto.randomUUID() + crypto.randomUUID();
     await env.DB.batch([
       env.DB.prepare("INSERT INTO sessions VALUES(?,?,?)").bind(
@@ -151,7 +195,7 @@ async function route(req: Request, env: Env): Promise<Response> {
       ),
       env.DB.prepare("DELETE FROM sessions WHERE expires_at<?").bind(now),
       env.DB.prepare(
-        "DELETE FROM login_attempts WHERE key=? OR expires_at<?",
+        "DELETE FROM login_attempts WHERE key=? OR key='totp' OR expires_at<?",
       ).bind(key, now),
     ]);
     const res = json({ ok: true, username: env.AUTH_USERNAME });

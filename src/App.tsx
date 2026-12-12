@@ -112,10 +112,15 @@ function Login({
 }) {
   const [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
-    [configured, setConfigured] = useState(true);
+    [configured, setConfigured] = useState(true),
+    [totp, setTotp] = useState(false),
+    codeRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     api("/status")
-      .then((d) => setConfigured(d.configured !== false))
+      .then((d) => {
+        setConfigured(d.configured !== false);
+        setTotp(!!d.totp);
+      })
       .catch(() => {});
     // 上次退出时没连上服务器：补发一次，让那次的会话在服务器上也失效。
     void getMeta("pendingLogout", false).then(async (pending) => {
@@ -138,6 +143,7 @@ function Login({
         body: JSON.stringify({
           username: d.get("username"),
           password: d.get("password"),
+          code: d.get("code") ?? undefined,
         }),
       });
       await setMeta("signedIn", true);
@@ -146,6 +152,10 @@ function Login({
       void sync();
     } catch (e) {
       setError(e instanceof Error ? e.message : "登录失败");
+      if (e instanceof ApiError && e.data?.code === "totp_required")
+        setTotp(true);
+      // 验证码每 30 秒更换，出错后清空方便直接输入新的。
+      if (codeRef.current) codeRef.current.value = "";
     } finally {
       setBusy(false);
     }
@@ -200,6 +210,22 @@ function Login({
             required
           />
         </label>
+        {totp && (
+          <label>
+            验证码
+            <input
+              ref={codeRef}
+              name="code"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              pattern="\s*(\d\s*){6}"
+              maxLength={7}
+              placeholder="验证器 App 中的 6 位数字"
+              title="请输入 6 位数字验证码"
+              required
+            />
+          </label>
+        )}
         {error && (
           <p className="form-error" role="alert">
             {error}
