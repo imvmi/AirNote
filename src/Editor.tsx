@@ -32,6 +32,8 @@ import {
   Strikethrough,
   Minus,
   X,
+  ArrowUp,
+  ArrowDown,
 } from "lucide-react";
 import { imageBlob, importImage, saveBody } from "./db";
 import { ask } from "./dialog";
@@ -135,6 +137,21 @@ function ImageView({
       .focus()
       .run();
   }
+  /** 与相邻的块（段落、图片等）交换位置；手机上拖拽不可靠，用按钮移动。 */
+  function move(dir: -1 | 1) {
+    const pos = getPos();
+    if (typeof pos !== "number") return;
+    const $pos = editor.state.doc.resolve(pos);
+    const index = $pos.index();
+    const sibling = $pos.parent.maybeChild(index + dir);
+    if (!sibling) return;
+    const to = dir < 0 ? pos - sibling.nodeSize : pos + sibling.nodeSize;
+    const tr = editor.state.tr.delete(pos, pos + node.nodeSize);
+    tr.insert(to, node);
+    tr.setSelection(NodeSelection.create(tr.doc, to));
+    tr.scrollIntoView();
+    editor.view.dispatch(tr);
+  }
   function remove() {
     const pos = getPos();
     if (typeof pos !== "number") return;
@@ -190,6 +207,12 @@ function ImageView({
     ? Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, natural))
     : 0;
   const keep = (e: { preventDefault(): void }) => e.preventDefault();
+  function canMove(dir: -1 | 1) {
+    const pos = getPos();
+    if (typeof pos !== "number") return false;
+    const $pos = editor.state.doc.resolve(pos);
+    return !!$pos.parent.maybeChild($pos.index() + dir);
+  }
   return (
     <NodeViewWrapper
       className={"note-image " + (selected ? "selected" : "")}
@@ -198,6 +221,9 @@ function ImageView({
       {src ? (
         <img
           src={src}
+          data-drag-handle=""
+          draggable={editor.isEditable}
+          title={editor.isEditable ? "拖动可调整位置" : undefined}
           loading="lazy"
           decoding="async"
           alt={node.attrs.alt || "笔记图片"}
@@ -241,6 +267,24 @@ function ImageView({
             >
               原始
             </button>
+            <button
+              className="icon-only"
+              aria-label="上移"
+              title="上移一段"
+              disabled={!canMove(-1)}
+              onClick={() => move(-1)}
+            >
+              <ArrowUp size={15} />
+            </button>
+            <button
+              className="icon-only"
+              aria-label="下移"
+              title="下移一段"
+              disabled={!canMove(1)}
+              onClick={() => move(1)}
+            >
+              <ArrowDown size={15} />
+            </button>
             <button onClick={openLightbox}>大图</button>
             <button disabled={!src} onClick={download}>
               下载
@@ -280,6 +324,7 @@ function ImageView({
   );
 }
 const NoteImage = ImageExtension.extend({
+  draggable: true,
   addAttributes() {
     return {
       ...this.parent?.(),
@@ -301,6 +346,7 @@ const extensions = () => [
   StarterKit.configure({
     heading: { levels: [1, 2, 3] },
     link: { openOnClick: false },
+    dropcursor: { color: "var(--accent)", width: 2 },
   }),
   Highlight,
   TaskList,
