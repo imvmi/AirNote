@@ -727,6 +727,7 @@ button.primary:hover {
   font-size: 11px;
   color: var(--text-2);
 }
+/* 滚动长笔记时格式工具栏吸附在编辑区顶部 */
 .toolbar {
   display: flex;
   align-items: center;
@@ -736,6 +737,10 @@ button.primary:hover {
   padding: 3px 0;
   margin-bottom: 12px;
   flex-wrap: wrap;
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  background: var(--surface);
 }
 .toolbar button {
   height: 28px;
@@ -811,11 +816,12 @@ button.primary:hover {
 .prose pre {
   background: var(--fill-2);
   border: 1px solid var(--line);
-  padding: 12px 14px;
-  border-radius: 7px;
+  padding: 6px 12px;
+  margin: 6px 0;
+  border-radius: 6px;
   font-size: 13px;
   overflow: auto;
-  line-height: 1.7;
+  line-height: 1.55;
 }
 .prose code {
   background: var(--fill-2);
@@ -923,6 +929,9 @@ button.primary:hover {
 .note-image {
   position: relative;
 }
+.ProseMirror[contenteditable="true"] .note-image img {
+  cursor: grab;
+}
 .note-image img {
   width: 100%;
   height: auto;
@@ -963,6 +972,8 @@ button.primary:hover {
   align-items: center;
 }
 .image-menu-row button {
+  display: inline-flex;
+  align-items: center;
   color: var(--accent);
   padding: 4px 7px;
   border-radius: 4px;
@@ -1695,6 +1706,12 @@ button.primary:hover {
   }
   .image-menu-more input {
     font-size: 16px;
+  }
+  .image-menu-row button {
+    padding: 4px 6px;
+  }
+  .image-menu-row button.icon-only {
+    padding: 4px 5px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
